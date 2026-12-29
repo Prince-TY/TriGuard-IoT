@@ -5,17 +5,15 @@
   "main": "worker/index.js",
   "compatibility_date": "2026-12-29",
   "workers_dev": true,
-
   "vars": {
     "ALLOWED_ORIGIN": "https://triguard-iot.prinxedenmark74.workers.dev",
     "DEVICE_ID": "TRIGUARD-ESP32-01",
     "OWNER_ID": "GIP-001",
     "OWNER_DASHBOARD_URL": "https://triguard-iot.prinxedenmark74.workers.dev/owner.html",
-    "OWNER_EMAILS": "prinxedenmark74@gmail.com,gisubizojms@gmail.com,ericishimwe134@gmail.com",
+    "OWNER_EMAILS": "prinxedenmark74@gmail.com",
     "RESEND_FROM": "TriGuard IoT <onboarding@resend.dev>",
     "SUPABASE_URL": "https://csdwbvboehpqffxsdlig.supabase.co"
   },
-
   "assets": {
     "directory": "./fireguard-iot",
     "binding": "ASSETS",
