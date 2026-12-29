@@ -1,11 +1,15 @@
 
 const FireGuard = {
 
-    // REPLACE THIS WITH YOUR REAL CLOUDFLARE WORKER URL
+    // Replace with your deployed Cloudflare Worker URL.
     API_URL: "https://YOUR-WORKER-URL.workers.dev",
 
     SESSION_KEY: "fireguard_session",
     DEVICE_KEY: "fireguard_device_id",
+
+    // =========================================
+    // SESSION MANAGEMENT
+    // =========================================
 
     getSession() {
         const data =
@@ -23,7 +27,9 @@ const FireGuard = {
         localStorage.removeItem(this.SESSION_KEY);
         sessionStorage.removeItem(this.SESSION_KEY);
 
-        const storage = remember ? localStorage : sessionStorage;
+        const storage = remember
+            ? localStorage
+            : sessionStorage;
 
         storage.setItem(
             this.SESSION_KEY,
@@ -40,14 +46,43 @@ const FireGuard = {
         localStorage.setItem(this.DEVICE_KEY, id);
     },
 
+    // =========================================
+    // API RESPONSE HANDLING
+    // =========================================
+
+    async readResponse(response) {
+        let data;
+
+        try {
+            data = await response.json();
+        } catch {
+            throw new Error("The server returned an invalid response.");
+        }
+
+        if (!response.ok) {
+            throw new Error(
+                data.error || "API request failed."
+            );
+        }
+
+        return data;
+    },
+
+    // =========================================
+    // REQUEST ACCESS
+    // =========================================
+
     async requestAccess(projectId, password) {
+
         const response = await fetch(
             this.API_URL + "/api/auth/request",
             {
                 method: "POST",
+
                 headers: {
                     "Content-Type": "application/json"
                 },
+
                 body: JSON.stringify({
                     projectId: projectId,
                     password: password
@@ -55,42 +90,45 @@ const FireGuard = {
             }
         );
 
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(
-                data.error || "Could not submit access request."
-            );
-        }
-
-        return data;
+        return await this.readResponse(response);
     },
 
+    // =========================================
+    // CHECK ACCESS REQUEST STATUS
+    // =========================================
+
     async checkAccessStatus(requestId) {
+
         const url = new URL(
             this.API_URL + "/api/auth/status"
         );
 
-        url.searchParams.set("request_id", requestId);
+        url.searchParams.set(
+            "request_id",
+            requestId
+        );
 
-        const response = await fetch(url);
+        const response = await fetch(url.toString());
 
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(
-                data.error || "Could not check access status."
-            );
-        }
-
-        return data;
+        return await this.readResponse(response);
     },
 
-    async waitForApproval(requestId, remember, messageElement) {
+    // =========================================
+    // WAIT FOR OWNER APPROVAL
+    // =========================================
+
+    async waitForApproval(
+        requestId,
+        remember,
+        messageElement
+    ) {
+
         const maximumWait = 30 * 60 * 1000;
         const startedAt = Date.now();
 
-        while (Date.now() - startedAt < maximumWait) {
+        while (
+            Date.now() - startedAt < maximumWait
+        ) {
 
             await new Promise(resolve =>
                 setTimeout(resolve, 3000)
@@ -130,6 +168,7 @@ const FireGuard = {
             }
 
             if (result.status === "pending") {
+
                 this.showMessage(
                     messageElement,
                     "Your request is pending. Waiting for owner approval...",
@@ -143,85 +182,147 @@ const FireGuard = {
         );
     },
 
+    // =========================================
+    // AUTHENTICATED API REQUESTS
+    // =========================================
+
     async api(path, options = {}) {
+
         const session = this.getSession();
 
         if (!session?.access_token) {
             this.logout();
-            throw new Error("Please request access again.");
+            throw new Error(
+                "Please request access again."
+            );
+        }
+
+        const url = new URL(
+            path,
+            this.API_URL.replace(/\/$/, "") + "/"
+        );
+
+        // Add device ID to device-specific routes.
+        const deviceRoutes = [
+            "/api/dashboard",
+            "/api/history",
+            "/api/alerts"
+        ];
+
+        if (
+            deviceRoutes.includes(url.pathname) &&
+            !url.searchParams.has("device_id")
+        ) {
+            url.searchParams.set(
+                "device_id",
+                this.getDeviceId()
+            );
         }
 
         const headers = {
             "Content-Type": "application/json",
-            "Authorization": "Bearer " + session.access_token,
+
+            "Authorization":
+                "Bearer " + session.access_token,
+
             "X-Device-ID": this.getDeviceId(),
+
             ...(options.headers || {})
         };
 
         const response = await fetch(
-            this.API_URL + path,
+            url.toString(),
             {
                 ...options,
                 headers: headers
             }
         );
 
-        const data = await response.json();
-
         if (response.status === 401) {
             this.logout();
-            throw new Error("Your session expired. Please request access again.");
-        }
 
-        if (!response.ok) {
             throw new Error(
-                data.error || "API request failed."
+                "Your session expired. Please request access again."
             );
         }
 
-        return data;
+        return await this.readResponse(response);
     },
 
+    // =========================================
+    // LOGOUT
+    // =========================================
+
     logout() {
+
         localStorage.removeItem(this.SESSION_KEY);
+
         sessionStorage.removeItem(this.SESSION_KEY);
 
         window.location.replace("index.html");
     },
 
+    // =========================================
+    // DATE FORMATTING
+    // =========================================
+
     formatDate(value) {
+
         return value
             ? new Date(value).toLocaleString()
             : "--";
     },
 
+    // =========================================
+    // HTML ESCAPING
+    // =========================================
+
     escape(value) {
+
         const element = document.createElement("div");
+
         element.textContent = String(value ?? "");
+
         return element.innerHTML;
     },
 
+    // =========================================
+    // DISPLAY MESSAGES
+    // =========================================
+
     showMessage(element, message, type) {
+
+        if (!element) return;
+
         element.textContent = message;
+
         element.className = "message " + type;
     }
 };
 
 
-/* PROTECT DASHBOARD PAGES */
+// =============================================
+// PROTECT DASHBOARD PAGES
+// =============================================
 
 const isLoginPage =
     window.location.pathname.endsWith("index.html") ||
     window.location.pathname.endsWith("/");
 
-if (!isLoginPage && !FireGuard.getSession()) {
+if (
+    !isLoginPage &&
+    !FireGuard.getSession()
+) {
     window.location.replace("index.html");
 }
 
 
-/* LOGIN PAGE EVENTS */
+// =============================================
+// LOGIN PAGE EVENTS
+// =============================================
 
-const loginForm = document.getElementById("loginForm");
+const loginForm =
+    document.getElementById("loginForm");
 
 if (loginForm) {
 
@@ -243,84 +344,102 @@ if (loginForm) {
     const togglePassword =
         document.getElementById("togglePassword");
 
-    togglePassword.addEventListener("click", function () {
+    if (togglePassword) {
 
-        const visible = password.type === "text";
+        togglePassword.addEventListener(
+            "click",
+            function () {
 
-        password.type = visible ? "password" : "text";
+                const visible =
+                    password.type === "text";
 
-        this.textContent = visible
-            ? "Show password"
-            : "Hide password";
-    });
+                password.type = visible
+                    ? "password"
+                    : "text";
 
-    loginForm.addEventListener("submit", async function (event) {
-
-        event.preventDefault();
-
-        loginButton.disabled = true;
-        loginButton.textContent = "Submitting...";
-
-        try {
-
-            FireGuard.showMessage(
-                loginMessage,
-                "Checking your Project ID and Password...",
-                "info"
-            );
-
-            const request = await FireGuard.requestAccess(
-                projectId.value.trim(),
-                password.value
-            );
-
-            if (!request.request_id) {
-                throw new Error(
-                    "The server did not return an access request ID."
-                );
+                this.textContent = visible
+                    ? "Show password"
+                    : "Hide password";
             }
+        );
+    }
 
-            FireGuard.showMessage(
-                loginMessage,
-                "Access request submitted. Waiting for owner approval...",
-                "info"
-            );
+    loginForm.addEventListener(
+        "submit",
+        async function (event) {
 
-            loginButton.textContent = "Waiting for approval...";
+            event.preventDefault();
 
-            await FireGuard.waitForApproval(
-                request.request_id,
-                remember.checked,
-                loginMessage
-            );
+            loginButton.disabled = true;
 
-            FireGuard.showMessage(
-                loginMessage,
-                "Access approved! Opening your dashboard...",
-                "success"
-            );
+            loginButton.textContent = "Submitting...";
 
-            window.location.href = "dashboard.html";
+            try {
 
-        } catch (error) {
+                FireGuard.showMessage(
+                    loginMessage,
+                    "Checking your Project ID and Password...",
+                    "info"
+                );
 
-            FireGuard.showMessage(
-                loginMessage,
-                error.message,
-                "error"
-            );
+                const request =
+                    await FireGuard.requestAccess(
+                        projectId.value.trim(),
+                        password.value
+                    );
 
-        } finally {
+                if (!request.request_id) {
 
-            loginButton.disabled = false;
-            loginButton.textContent = "Request Access";
+                    throw new Error(
+                        "The server did not return an access request ID."
+                    );
+                }
 
+                FireGuard.showMessage(
+                    loginMessage,
+                    "Access request submitted. Waiting for owner approval...",
+                    "info"
+                );
+
+                loginButton.textContent =
+                    "Waiting for approval...";
+
+                await FireGuard.waitForApproval(
+                    request.request_id,
+                    remember.checked,
+                    loginMessage
+                );
+
+                FireGuard.showMessage(
+                    loginMessage,
+                    "Access approved! Opening your dashboard...",
+                    "success"
+                );
+
+                window.location.href = "dashboard.html";
+
+            } catch (error) {
+
+                FireGuard.showMessage(
+                    loginMessage,
+                    error.message,
+                    "error"
+                );
+
+            } finally {
+
+                loginButton.disabled = false;
+
+                loginButton.textContent = "Request Access";
+            }
         }
-    });
+    );
 }
 
 
-/* CLOCK */
+// =============================================
+// LIVE CLOCK
+// =============================================
 
 function updateClock() {
 
@@ -328,10 +447,12 @@ function updateClock() {
         document.getElementById("currentTime");
 
     if (clock) {
+
         clock.textContent =
             new Date().toLocaleTimeString();
     }
 }
 
 updateClock();
+
 setInterval(updateClock, 1000);
