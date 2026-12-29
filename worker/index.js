@@ -1,8 +1,9 @@
 
 /*
-====================================================
- FIREGUARD IoT - CLOUDFLARE WORKER
-====================================================
+=========================================================
+  TRIGUARD IoT - CLOUDFLARE WORKER
+  Detect. Monitor. Protect.
+=========================================================
 
 Required Cloudflare secrets:
   SUPABASE_URL
@@ -15,47 +16,57 @@ Required Cloudflare secrets:
   RESEND_API_KEY
 
 Required Cloudflare variables:
+  DEVICE_ID
   ALLOWED_ORIGIN
   OWNER_EMAILS
   RESEND_FROM
   OWNER_DASHBOARD_URL
 
-Routes:
-  POST /api/auth/request
-  GET  /api/auth/status
-  POST /api/owner/login
-  GET  /api/owner/requests
-  POST /api/owner/requests/approve
-  POST /api/owner/requests/deny
-  POST /api/telemetry
-  GET  /api/devices
-  GET  /api/dashboard
-  GET  /api/history
-  GET  /api/alerts
+API routes:
+  POST  /api/auth/request
+  GET   /api/auth/status
+  POST  /api/owner/login
+  GET   /api/owner/requests
+  POST  /api/owner/requests/approve
+  POST  /api/owner/requests/deny
+  POST  /api/telemetry
+  GET   /api/devices
+  GET   /api/dashboard
+  GET   /api/history
+  GET   /api/alerts
   PATCH /api/settings
-====================================================
+  POST  /api/commands
+=========================================================
 */
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 
+class HTTPError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export default {
   async fetch(request, env) {
+    const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
+
     const allowedOrigins = (env.ALLOWED_ORIGIN || "")
       .split(",")
       .map(value => value.trim())
       .filter(Boolean);
 
-    const corsOrigin = allowedOrigins.includes(origin)
-      ? origin
-      : "";
+    const corsOrigin =
+      allowedOrigins.includes(origin) ? origin : "";
 
     const corsHeaders = {
       "Access-Control-Allow-Origin": corsOrigin,
       "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type, Authorization, X-Device-ID, X-Device-Key",
+        "Content-Type, Authorization, X-Device-ID, X-Device-Key, X-Request-Secret",
       "Access-Control-Allow-Credentials": "true",
       "Vary": "Origin"
     };
@@ -67,55 +78,44 @@ export default {
       });
     }
 
-    try {
-      if (!env.SUPABASE_URL ||
-          !env.SUPABASE_SECRET_KEY ||
-          !env.TOKEN_SECRET) {
-        throw new Error("Required Worker configuration is missing.");
+    // Cloudflare serves the frontend files from this binding.
+    if (!url.pathname.startsWith("/api/")) {
+      if (env.ASSETS) {
+        return env.ASSETS.fetch(request);
       }
 
-      const url = new URL(request.url);
+      return json(
+        { success: false, error: "Website assets are unavailable." },
+        404,
+        corsHeaders
+      );
+    }
+
+    try {
+      requireConfiguration(env);
+
       const path = url.pathname;
       const method = request.method;
-
       let result;
 
-      // --------------------------------------------
-      // USER REQUESTS ACCESS
-      // --------------------------------------------
-
+      // Public access request routes
       if (path === "/api/auth/request" && method === "POST") {
         result = await createAccessRequest(request, env);
       }
 
-      // --------------------------------------------
-      // CHECK ACCESS REQUEST STATUS
-      // --------------------------------------------
-
       else if (path === "/api/auth/status" && method === "GET") {
-        result = await checkAccessStatus(url, env);
+        result = await checkAccessStatus(request, url, env);
       }
 
-      // --------------------------------------------
-      // OWNER LOGIN
-      // --------------------------------------------
-
+      // Owner routes
       else if (path === "/api/owner/login" && method === "POST") {
         result = await ownerLogin(request, env);
       }
-
-      // --------------------------------------------
-      // OWNER: VIEW PENDING REQUESTS
-      // --------------------------------------------
 
       else if (path === "/api/owner/requests" && method === "GET") {
         await requireOwner(request, env);
         result = await getPendingRequests(env);
       }
-
-      // --------------------------------------------
-      // OWNER: APPROVE REQUEST
-      // --------------------------------------------
 
       else if (
         path === "/api/owner/requests/approve" &&
@@ -125,10 +125,6 @@ export default {
         result = await reviewRequest(request, env, "approved");
       }
 
-      // --------------------------------------------
-      // OWNER: DENY REQUEST
-      // --------------------------------------------
-
       else if (
         path === "/api/owner/requests/deny" &&
         method === "POST"
@@ -137,19 +133,13 @@ export default {
         result = await reviewRequest(request, env, "denied");
       }
 
-      // --------------------------------------------
-      // ESP32 TELEMETRY
-      // --------------------------------------------
-
+      // ESP32 route
       else if (path === "/api/telemetry" && method === "POST") {
         result = await receiveTelemetry(request, env);
       }
 
-      // --------------------------------------------
-      // USER DASHBOARD ROUTES
-      // --------------------------------------------
-
-      else if (path.startsWith("/api/")) {
+      // All remaining API routes require an approved user session.
+      else {
         await requireProjectUser(request, env);
 
         if (path === "/api/devices" && method === "GET") {
@@ -168,33 +158,44 @@ export default {
           result = await getAlerts(url, env);
         }
 
-        else if (path === "/api/settings" && method === "PATCH") {
+        else if (
+          path === "/api/settings" &&
+          method === "PATCH"
+        ) {
+          result = await updateSettings(request, env);
+        }
+
+        // Compatibility with the current controls.js file.
+        else if (
+          path === "/api/commands" &&
+          method === "POST"
+        ) {
           result = await updateSettings(request, env);
         }
 
         else {
-          return json({ error: "API route not found." }, 404, corsHeaders);
+          throw new HTTPError("API route not found.", 404);
         }
-      }
-
-      else {
-        return json({ error: "Route not found." }, 404, corsHeaders);
       }
 
       return json(result, 200, corsHeaders);
 
     } catch (error) {
-      const message = error.message || "Internal server error.";
+      const status = error instanceof HTTPError
+        ? error.status
+        : 500;
 
-      const status =
-        message === "Unauthorized" ? 401 :
-        message === "Forbidden" ? 403 :
-        message === "Not found" ? 404 :
-        message === "Request expired" ? 410 :
-        500;
+      if (status === 500) {
+        console.error("TriGuard Worker error:", error);
+      }
 
       return json(
-        { success: false, error: message },
+        {
+          success: false,
+          error: status === 500
+            ? "An internal server error occurred."
+            : error.message
+        },
         status,
         corsHeaders
       );
@@ -203,15 +204,44 @@ export default {
 };
 
 
-// ==================================================
-// COMMON HELPERS
-// ==================================================
+// ========================================================
+// CONFIGURATION
+// ========================================================
+
+function requireConfiguration(env) {
+  const required = [
+    "SUPABASE_URL",
+    "SUPABASE_SECRET_KEY",
+    "TOKEN_SECRET"
+  ];
+
+  const missing = required.filter(key => !env[key]);
+
+  if (missing.length) {
+    throw new HTTPError(
+      "Worker configuration is incomplete.",
+      500
+    );
+  }
+
+  if (!env.DEVICE_ID) {
+    throw new HTTPError(
+      "DEVICE_ID has not been configured.",
+      500
+    );
+  }
+}
+
+
+// ========================================================
+// GENERAL HELPERS
+// ========================================================
 
 function json(data, status = 200, headers = {}) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
-      "Content-Type": "application/json",
+      "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": "no-store",
       ...headers
     }
@@ -220,27 +250,16 @@ function json(data, status = 200, headers = {}) {
 
 async function readBody(request) {
   try {
-    return await request.json();
+    const body = await request.json();
+
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new Error();
+    }
+
+    return body;
   } catch {
-    throw new Error("Invalid JSON request.");
+    throw new HTTPError("Invalid JSON request.", 400);
   }
-}
-
-function safeEqual(a, b) {
-  if (typeof a !== "string" || typeof b !== "string") {
-    return false;
-  }
-
-  let difference = a.length ^ b.length;
-  const length = Math.max(a.length, b.length);
-
-  for (let i = 0; i < length; i++) {
-    difference |=
-      (a.charCodeAt(i % (a.length || 1)) || 0) ^
-      (b.charCodeAt(i % (b.length || 1)) || 0);
-  }
-
-  return difference === 0;
 }
 
 function base64url(bytes) {
@@ -257,20 +276,71 @@ function base64url(bytes) {
 }
 
 function decodeBase64url(value) {
-  const base64 = value
-    .replace(/-/g, "+")
-    .replace(/_/g, "/");
+  try {
+    const base64 = value
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
 
-  const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
-  const binary = atob(padded);
+    const padded =
+      base64 + "=".repeat((4 - base64.length % 4) % 4);
 
-  return Uint8Array.from(binary, char => char.charCodeAt(0));
+    const binary = atob(padded);
+
+    return Uint8Array.from(
+      binary,
+      character => character.charCodeAt(0)
+    );
+  } catch {
+    throw new HTTPError("Unauthorized", 401);
+  }
+}
+
+function constantTimeEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") {
+    return false;
+  }
+
+  const left = encoder.encode(a);
+  const right = encoder.encode(b);
+
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+
+  for (let i = 0; i < length; i++) {
+    difference |=
+      (left[i] || 0) ^ (right[i] || 0);
+  }
+
+  return difference === 0;
+}
+
+async function sha256Hex(value) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    encoder.encode(value)
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map(byte => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+function getDeviceId(env) {
+  return env.DEVICE_ID;
+}
+
+function requireDeviceId(value, env) {
+  if (!value || value !== getDeviceId(env)) {
+    throw new HTTPError("Device not found.", 404);
+  }
+
+  return value;
 }
 
 
-// ==================================================
-// SIGNED ACCESS TOKENS
-// ==================================================
+// ========================================================
+// SIGNED SESSION TOKENS
+// ========================================================
 
 async function signToken(payload, env) {
   const key = await crypto.subtle.importKey(
@@ -297,13 +367,13 @@ async function signToken(payload, env) {
 
 async function verifyToken(token, env) {
   if (!token || typeof token !== "string") {
-    throw new Error("Unauthorized");
+    throw new HTTPError("Unauthorized", 401);
   }
 
   const parts = token.split(".");
 
   if (parts.length !== 2) {
-    throw new Error("Unauthorized");
+    throw new HTTPError("Unauthorized", 401);
   }
 
   const key = await crypto.subtle.importKey(
@@ -314,15 +384,21 @@ async function verifyToken(token, env) {
     ["verify"]
   );
 
-  const valid = await crypto.subtle.verify(
-    "HMAC",
-    key,
-    decodeBase64url(parts[1]),
-    encoder.encode(parts[0])
-  );
+  let valid = false;
+
+  try {
+    valid = await crypto.subtle.verify(
+      "HMAC",
+      key,
+      decodeBase64url(parts[1]),
+      encoder.encode(parts[0])
+    );
+  } catch {
+    valid = false;
+  }
 
   if (!valid) {
-    throw new Error("Unauthorized");
+    throw new HTTPError("Unauthorized", 401);
   }
 
   let payload;
@@ -332,11 +408,14 @@ async function verifyToken(token, env) {
       decoder.decode(decodeBase64url(parts[0]))
     );
   } catch {
-    throw new Error("Unauthorized");
+    throw new HTTPError("Unauthorized", 401);
   }
 
-  if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) {
-    throw new Error("Unauthorized");
+  if (
+    !payload.exp ||
+    payload.exp < Math.floor(Date.now() / 1000)
+  ) {
+    throw new HTTPError("Unauthorized", 401);
   }
 
   return payload;
@@ -344,65 +423,101 @@ async function verifyToken(token, env) {
 
 function bearerToken(request) {
   const header = request.headers.get("Authorization") || "";
+
   return header.startsWith("Bearer ")
     ? header.slice(7)
     : "";
 }
 
 async function requireOwner(request, env) {
-  const payload = await verifyToken(bearerToken(request), env);
+  const payload = await verifyToken(
+    bearerToken(request),
+    env
+  );
 
   if (payload.role !== "owner") {
-    throw new Error("Forbidden");
+    throw new HTTPError("Forbidden", 403);
   }
 
   return payload;
 }
 
 async function requireProjectUser(request, env) {
-  const payload = await verifyToken(bearerToken(request), env);
+  const payload = await verifyToken(
+    bearerToken(request),
+    env
+  );
 
-  if (payload.role !== "user") {
-    throw new Error("Forbidden");
+  if (
+    payload.role !== "user" ||
+    !payload.request_id
+  ) {
+    throw new HTTPError("Forbidden", 403);
+  }
+
+  // Check the approval record on every authenticated request.
+  const rows = await supabase(
+    "access_requests?id=eq." +
+      encodeURIComponent(payload.request_id) +
+      "&select=id,status,expires_at",
+    { method: "GET" },
+    env
+  );
+
+  if (!rows || !rows.length) {
+    throw new HTTPError("Unauthorized", 401);
+  }
+
+  const access = rows[0];
+
+  if (
+    access.status !== "approved" ||
+    !access.expires_at ||
+    new Date(access.expires_at).getTime() <= Date.now()
+  ) {
+    throw new HTTPError("Unauthorized", 401);
   }
 
   return payload;
 }
 
 
-// ==================================================
+// ========================================================
 // SUPABASE REST API
-// ==================================================
+// ========================================================
 
-async function supabase(path, options, env) {
+async function supabase(path, options = {}, env) {
+  const baseUrl = env.SUPABASE_URL.replace(/\/+$/, "");
+
   const response = await fetch(
-    env.SUPABASE_URL.replace(/\/$/, "") +
-    "/rest/v1/" + path,
+    baseUrl + "/rest/v1/" + path,
     {
       ...options,
       headers: {
         "apikey": env.SUPABASE_SECRET_KEY,
         "Authorization": "Bearer " + env.SUPABASE_SECRET_KEY,
         "Content-Type": "application/json",
-        ...(options?.headers || {})
+        ...(options.headers || {})
       }
     }
   );
 
-  const text = await response.text();
+  const responseText = await response.text();
 
   let data = null;
 
   try {
-    data = text ? JSON.parse(text) : null;
+    data = responseText ? JSON.parse(responseText) : null;
   } catch {
-    data = text;
+    data = responseText;
   }
 
   if (!response.ok) {
-    throw new Error(
-      "Database request failed: " +
-      (data?.message || response.statusText)
+    console.error("Supabase error:", response.status, data);
+
+    throw new HTTPError(
+      "Database operation failed.",
+      500
     );
   }
 
@@ -410,19 +525,37 @@ async function supabase(path, options, env) {
 }
 
 
-// ==================================================
-// 1. SHARED PROJECT LOGIN - CREATE REQUEST
-// ==================================================
+// ========================================================
+// ACCESS REQUEST - CREATE
+// ========================================================
 
 async function createAccessRequest(request, env) {
+  if (!env.PROJECT_ID || !env.PROJECT_PASSWORD) {
+    throw new HTTPError(
+      "Project login is not configured.",
+      500
+    );
+  }
+
   const body = await readBody(request);
 
   if (
-    !safeEqual(body.projectId, env.PROJECT_ID) ||
-    !safeEqual(body.password, env.PROJECT_PASSWORD)
+    !constantTimeEqual(body.projectId, env.PROJECT_ID) ||
+    !constantTimeEqual(body.password, env.PROJECT_PASSWORD)
   ) {
-    throw new Error("Invalid Project ID or Password.");
+    throw new HTTPError(
+      "Invalid Project ID or Password.",
+      401
+    );
   }
+
+  // Generate a random secret for this browser's request.
+  const randomBytes = crypto.getRandomValues(
+    new Uint8Array(32)
+  );
+
+  const pollSecret = base64url(randomBytes);
+  const pollSecretHash = await sha256Hex(pollSecret);
 
   const userAgent =
     request.headers.get("User-Agent") || "Unknown";
@@ -439,18 +572,23 @@ async function createAccessRequest(request, env) {
       },
       body: JSON.stringify({
         status: "pending",
-        user_agent: userAgent
+        user_agent: userAgent,
+        poll_secret_hash: pollSecretHash
       })
     },
     env
   );
 
   if (!rows || !rows.length) {
-    throw new Error("Could not create access request.");
+    throw new HTTPError(
+      "Could not create the access request.",
+      500
+    );
   }
 
   const accessRequest = rows[0];
 
+  // Send notification; an email failure does not cancel the request.
   const emailSent = await sendOwnerNotification(
     accessRequest,
     ip,
@@ -462,45 +600,63 @@ async function createAccessRequest(request, env) {
     success: true,
     message: "Your access request is waiting for owner approval.",
     request_id: accessRequest.id,
+    poll_secret: pollSecret,
     status: "pending",
     email_notification_sent: emailSent
   };
 }
 
 
-// ==================================================
-// 2. CHECK REQUEST STATUS
-// ==================================================
+// ========================================================
+// ACCESS REQUEST - CHECK STATUS SECURELY
+// ========================================================
 
-async function checkAccessStatus(url, env) {
+async function checkAccessStatus(request, url, env) {
   const requestId = url.searchParams.get("request_id");
+  const pollSecret =
+    request.headers.get("X-Request-Secret") || "";
 
-  if (!requestId) {
-    throw new Error("Request ID is required.");
+  if (!requestId || !pollSecret) {
+    throw new HTTPError(
+      "Request verification details are required.",
+      400
+    );
   }
 
   const rows = await supabase(
     "access_requests?id=eq." +
-    encodeURIComponent(requestId) +
-    "&select=id,status,expires_at",
+      encodeURIComponent(requestId) +
+      "&select=id,status,expires_at,poll_secret_hash",
     { method: "GET" },
     env
   );
 
   if (!rows || !rows.length) {
-    throw new Error("Not found");
+    throw new HTTPError("Not found", 404);
   }
 
   const item = rows[0];
 
+  const submittedHash = await sha256Hex(pollSecret);
+
+  if (
+    !item.poll_secret_hash ||
+    !constantTimeEqual(
+      submittedHash,
+      item.poll_secret_hash
+    )
+  ) {
+    throw new HTTPError("Unauthorized", 401);
+  }
+
   if (
     item.status === "pending" &&
-    new Date(item.expires_at).getTime() < Date.now()
+    new Date(item.expires_at).getTime() <= Date.now()
   ) {
     await supabase(
       "access_requests?id=eq." +
-      encodeURIComponent(requestId) +
-      "&status=eq.pending",
+        encodeURIComponent(requestId) +
+        "&status=eq.pending",
       {
         method: "PATCH",
         body: JSON.stringify({ status: "expired" })
@@ -536,18 +692,28 @@ async function checkAccessStatus(url, env) {
 }
 
 
-// ==================================================
-// 3. OWNER LOGIN
-// ==================================================
+// ========================================================
+// OWNER LOGIN
+// ========================================================
 
 async function ownerLogin(request, env) {
+  if (!env.OWNER_ID || !env.OWNER_PASSWORD) {
+    throw new HTTPError(
+      "Owner login is not configured.",
+      500
+    );
+  }
+
   const body = await readBody(request);
 
   if (
-    !safeEqual(body.ownerId, env.OWNER_ID) ||
-    !safeEqual(body.password, env.OWNER_PASSWORD)
+    !constantTimeEqual(body.ownerId, env.OWNER_ID) ||
+    !constantTimeEqual(body.password, env.OWNER_PASSWORD)
   ) {
-    throw new Error("Invalid owner credentials.");
+    throw new HTTPError(
+      "Invalid owner credentials.",
+      401
+    );
   }
 
   const token = await signToken({
@@ -564,16 +730,17 @@ async function ownerLogin(request, env) {
 }
 
 
-// ==================================================
-// 4. OWNER: GET PENDING REQUESTS
-// ==================================================
+// ========================================================
+// OWNER - VIEW PENDING REQUESTS
+// ========================================================
 
 async function getPendingRequests(env) {
   const rows = await supabase(
     "access_requests?status=eq.pending" +
-    "&expires_at=gt." + encodeURIComponent(new Date().toISOString()) +
-    "&select=id,status,user_agent,requested_at,expires_at" +
-    "&order=requested_at.desc",
+      "&expires_at=gt." +
+      encodeURIComponent(new Date().toISOString()) +
+      "&select=id,status,user_agent,requested_at,expires_at" +
+      "&order=requested_at.desc",
     { method: "GET" },
     env
   );
@@ -585,39 +752,52 @@ async function getPendingRequests(env) {
 }
 
 
-// ==================================================
-// 5. OWNER: APPROVE OR DENY
-// ==================================================
+// ========================================================
+// OWNER - APPROVE OR DENY REQUEST
+// ========================================================
 
 async function reviewRequest(request, env, status) {
   const body = await readBody(request);
 
   if (!body.request_id) {
-    throw new Error("Request ID is required.");
+    throw new HTTPError(
+      "Request ID is required.",
+      400
+    );
   }
 
   const rows = await supabase(
     "access_requests?id=eq." +
-    encodeURIComponent(body.request_id) +
-    "&status=eq.pending" +
-    "&expires_at=gt." +
-    encodeURIComponent(new Date().toISOString()) +
-    "&select=id,status",
+      encodeURIComponent(body.request_id) +
+      "&status=eq.pending" +
+      "&expires_at=gt." +
+      encodeURIComponent(new Date().toISOString()) +
+      "&select=id,status",
     {
       method: "PATCH",
       headers: {
         "Prefer": "return=representation"
       },
       body: JSON.stringify({
-        status,
-        reviewed_at: new Date().toISOString()
-      })
+  status,
+  reviewed_at: new Date().toISOString(),
+  ...(status === "approved"
+    ? {
+        expires_at: new Date(
+          Date.now() + 8 * 60 * 60 * 1000
+        ).toISOString()
+      }
+    : {})
+})
     },
     env
   );
 
   if (!rows || !rows.length) {
-    throw new Error("Request not found, expired, or already reviewed.");
+    throw new HTTPError(
+      "Request not found, expired, or already reviewed.",
+      404
+    );
   }
 
   return {
@@ -628,16 +808,26 @@ async function reviewRequest(request, env, status) {
 }
 
 
-// ==================================================
-// 6. RESEND EMAIL NOTIFICATION
-// ==================================================
+// ========================================================
+// RESEND - OWNER EMAIL NOTIFICATION
+// ========================================================
 
-async function sendOwnerNotification(item, ip, userAgent, env) {
-  if (!env.RESEND_API_KEY || !env.RESEND_FROM) {
+async function sendOwnerNotification(
+  item,
+  ip,
+  userAgent,
+  env
+) {
+  if (
+    !env.RESEND_API_KEY ||
+    !env.RESEND_FROM ||
+    !env.OWNER_EMAILS
+  ) {
+    console.warn("Owner email notification is not configured.");
     return false;
   }
 
-  const recipients = (env.OWNER_EMAILS || "")
+  const recipients = env.OWNER_EMAILS
     .split(",")
     .map(email => email.trim())
     .filter(Boolean);
@@ -648,20 +838,39 @@ async function sendOwnerNotification(item, ip, userAgent, env) {
 
   const dashboardLink = env.OWNER_DASHBOARD_URL || "";
 
+  // Only allow normal web links in the notification.
+  let safeDashboardLink = "";
+
+  try {
+    const parsed = new URL(dashboardLink);
+
+    if (
+      parsed.protocol === "https:" ||
+      parsed.protocol === "http:"
+    ) {
+      safeDashboardLink = parsed.href;
+    }
+  } catch {
+    safeDashboardLink = "";
+  }
+
+  const linkHtml = safeDashboardLink
+    ? `<p><a href="${escapeHtml(safeDashboardLink)}">Open TriGuard Owner Dashboard</a></p>`
+    : "";
+
   const emailBody = `
-    <h2>FireGuard IoT - Access Request</h2>
-    <p>A user has requested access to your FireGuard dashboard.</p>
-    <p><strong>Request ID:</strong> ${item.id}</p>
-    <p><strong>Request time:</strong> ${item.requested_at}</p>
-    <p><strong>IP address:</strong> ${ip}</p>
-    <p><strong>Browser:</strong> ${escapeHtml(userAgent)}</p>
-    <p><strong>Status:</strong> Pending your approval</p>
-    <p>
-      <a href="${escapeHtml(dashboardLink)}">
-        Open FireGuard Owner Dashboard
-      </a>
-    </p>
-    <p>Sign in to the owner dashboard to approve or deny this request.</p>
+    <div style="font-family:Arial,sans-serif;color:#202938">
+      <h2>TriGuard IoT - New Access Request</h2>
+      <p>A user has requested access to your monitoring dashboard.</p>
+      <p><strong>Request ID:</strong> ${escapeHtml(item.id)}</p>
+      <p><strong>Request time:</strong> ${escapeHtml(item.requested_at)}</p>
+      <p><strong>IP address:</strong> ${escapeHtml(ip)}</p>
+      <p><strong>Browser:</strong> ${escapeHtml(userAgent)}</p>
+      <p><strong>Status:</strong> Pending owner approval</p>
+      ${linkHtml}
+      <p>Sign in to the owner dashboard to approve or deny this request.</p>
+      <p>TriGuard IoT — Detect. Monitor. Protect.</p>
+    </div>
   `;
 
   try {
@@ -676,40 +885,60 @@ async function sendOwnerNotification(item, ip, userAgent, env) {
         body: JSON.stringify({
           from: env.RESEND_FROM,
           to: recipients,
-          subject: "FireGuard IoT - New Access Request",
+          subject: "TriGuard IoT - New Access Request",
           html: emailBody
         })
       }
     );
 
-    return response.ok;
-  } catch {
+    if (!response.ok) {
+      console.error(
+        "Resend notification failed:",
+        response.status,
+        await response.text()
+      );
+
+      return false;
+    }
+
+    return true;
+
+  } catch (error) {
+    console.error("Resend request error:", error);
     return false;
   }
 }
 
 function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, character => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  })[character]);
+  return String(value ?? "").replace(
+    /[&<>"']/g,
+    character => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[character]
+  );
 }
 
 
-// ==================================================
-// 7. ESP32 TELEMETRY
-// ==================================================
+// ========================================================
+// ESP32 - RECEIVE SENSOR TELEMETRY
+// ========================================================
 
 async function receiveTelemetry(request, env) {
   const deviceId = request.headers.get("X-Device-ID");
   const deviceKey = request.headers.get("X-Device-Key");
 
   if (!deviceId || !deviceKey) {
-    throw new Error("Device credentials are required.");
+    throw new HTTPError(
+      "Device credentials are required.",
+      401
+    );
   }
+
+  requireDeviceId(deviceId, env);
 
   const data = await readBody(request);
 
@@ -730,13 +959,17 @@ async function receiveTelemetry(request, env) {
 }
 
 
-// ==================================================
-// 8. DEVICE DATA
-// ==================================================
+// ========================================================
+// DEVICE DATA
+// ========================================================
 
 async function getDevices(env) {
+  const deviceId = getDeviceId(env);
+
   const rows = await supabase(
-    "devices?select=id,created_at&order=created_at.desc",
+    "devices?id=eq." +
+      encodeURIComponent(deviceId) +
+      "&select=id,created_at",
     { method: "GET" },
     env
   );
@@ -748,70 +981,103 @@ async function getDevices(env) {
 }
 
 async function getDashboard(url, env) {
-  const deviceId = url.searchParams.get("device_id");
-
-  if (!deviceId) {
-    throw new Error("Device ID is required.");
-  }
+  const deviceId = requireDeviceId(
+    url.searchParams.get("device_id") || getDeviceId(env),
+    env
+  );
 
   const readings = await supabase(
     "readings?device_id=eq." +
-    encodeURIComponent(deviceId) +
-    "&select=*&order=created_at.desc&limit=1",
+      encodeURIComponent(deviceId) +
+      "&select=*&order=created_at.desc&limit=50",
     { method: "GET" },
     env
   );
 
   const settings = await supabase(
     "device_settings?device_id=eq." +
-    encodeURIComponent(deviceId) +
-    "&select=*",
+      encodeURIComponent(deviceId) +
+      "&select=*",
     { method: "GET" },
     env
   );
 
+  const latest = readings?.[0] || null;
+
+  // The dashboard chart expects an array in chronological order.
+  const chronologicalReadings = [...(readings || [])].reverse();
+
   return {
     success: true,
-    reading: readings?.[0] || null,
+    latest,
+    reading: latest,
+    readings: chronologicalReadings,
     settings: settings?.[0] || null
   };
 }
 
 async function getHistory(url, env) {
-  const deviceId = url.searchParams.get("device_id");
+  const deviceId = requireDeviceId(
+    url.searchParams.get("device_id") || getDeviceId(env),
+    env
+  );
 
-  if (!deviceId) {
-    throw new Error("Device ID is required.");
-  }
+  const requestedLimit = Number(
+    url.searchParams.get("limit") || 50
+  );
 
-  const requestedLimit = Number(url.searchParams.get("limit") || 50);
-  const limit = Math.min(Math.max(requestedLimit, 1), 200);
+  const limit = Math.min(
+    Math.max(
+      Number.isFinite(requestedLimit) ? requestedLimit : 50,
+      1
+    ),
+    200
+  );
 
-  const rows = await supabase(
+  let query =
     "readings?device_id=eq." +
     encodeURIComponent(deviceId) +
-    "&select=*&order=created_at.desc&limit=" + limit,
+    "&select=*&order=created_at.desc&limit=" + limit;
+
+  const date = url.searchParams.get("date");
+
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const start = new Date(date + "T00:00:00.000Z");
+    const end = new Date(start.getTime() + 86400000);
+
+    query =
+      "readings?device_id=eq." +
+      encodeURIComponent(deviceId) +
+      "&created_at=gte." +
+      encodeURIComponent(start.toISOString()) +
+      "&created_at=lt." +
+      encodeURIComponent(end.toISOString()) +
+      "&select=*&order=created_at.desc&limit=" + limit;
+  }
+
+  const rows = await supabase(
+    query,
     { method: "GET" },
     env
   );
 
   return {
     success: true,
+    readings: rows || [],
     history: rows || []
   };
 }
 
 async function getAlerts(url, env) {
-  const deviceId = url.searchParams.get("device_id");
-
-  if (!deviceId) {
-    throw new Error("Device ID is required.");
-  }
+  const deviceId = requireDeviceId(
+    url.searchParams.get("device_id") || getDeviceId(env),
+    env
+  );
 
   const rows = await supabase(
     "alerts?device_id=eq." +
-    encodeURIComponent(deviceId) +
-    "&select=*&order=created_at.desc&limit=100",
+      encodeURIComponent(deviceId) +
+      "&select=*&order=created_at.desc&limit=100",
     { method: "GET" },
     env
   );
@@ -823,49 +1089,82 @@ async function getAlerts(url, env) {
 }
 
 
-// ==================================================
-// 9. UPDATE DEVICE SETTINGS
-// ==================================================
+// ========================================================
+// UPDATE DEVICE SETTINGS
+// ========================================================
 
 async function updateSettings(request, env) {
   const body = await readBody(request);
 
-  if (!body.device_id) {
-    throw new Error("Device ID is required.");
-  }
-
-  const update = {};
-
-  if (["AUTO", "MANUAL_ON", "MANUAL_OFF"].includes(body.fan_mode)) {
-    update.fan_mode = body.fan_mode;
-  }
-
-  if (typeof body.monitoring === "boolean") {
-    update.monitoring = body.monitoring;
-  }
-
-  if (!Object.keys(update).length) {
-    throw new Error("No valid settings were provided.");
-  }
-
-  update.updated_at = new Date().toISOString();
-
-  const rows = await supabase(
-    "device_settings?device_id=eq." +
-    encodeURIComponent(body.device_id) +
-    "&select=*",
-    {
-      method: "PATCH",
-      headers: {
-        "Prefer": "return=representation"
-      },
-      body: JSON.stringify(update)
-    },
+  const deviceId = requireDeviceId(
+    body.device_id || getDeviceId(env),
     env
   );
 
+  const update = {
+    device_id: deviceId,
+    updated_at: new Date().toISOString()
+  };
+
+  if (body.fan_mode !== undefined) {
+    if (
+      !["AUTO", "MANUAL_ON", "MANUAL_OFF"].includes(
+        body.fan_mode
+      )
+    ) {
+      throw new HTTPError(
+        "Invalid fan mode.",
+        400
+      );
+    }
+
+    update.fan_mode = body.fan_mode;
+  }
+
+  if (body.monitoring !== undefined) {
+    if (typeof body.monitoring !== "boolean") {
+      throw new HTTPError(
+        "Monitoring must be true or false.",
+        400
+      );
+    }
+
+    update.monitoring = body.monitoring;
+  }
+
+  if (
+    update.fan_mode === undefined &&
+    update.monitoring === undefined
+  ) {
+    throw new HTTPError(
+      "No valid settings were provided.",
+      400
+    );
+  }
+
+  // Upsert creates the settings row if it does not exist.
+  const rows = await supabase(
+    "device_settings?on_conflict=device_id&select=*",
+    {
+      method: "POST",
+      headers: {
+        "Prefer": "resolution=merge-duplicates,return=representation"
+      },
+body: JSON.stringify({
+  status,
+  reviewed_at: new Date().toISOString(),
+  ...(status === "approved"
+    ? {
+        expires_at: new Date(
+          Date.now() + 8 * 60 * 60 * 1000
+        ).toISOString()
+      }
+    : {})
+})
+
   return {
     success: true,
+    message: "Device settings updated.",
     settings: rows?.[0] || null
   };
 }

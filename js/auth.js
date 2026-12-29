@@ -2,7 +2,7 @@
 const FireGuard = {
 
     // Replace with your deployed Cloudflare Worker URL.
-    API_URL: "https://YOUR-WORKER-URL.workers.dev",
+   API_URL: "https://triguard-iot.prinxedenmark74.workers.dev",
 
     SESSION_KEY: "fireguard_session",
     DEVICE_KEY: "fireguard_device_id",
@@ -40,7 +40,7 @@ const FireGuard = {
 
     getDeviceId() {
         return localStorage.getItem(this.DEVICE_KEY)
-            || "fireguard-01";
+            || "TRIGUARD-ESP32-01";
     },
 
     setDeviceId(id) {
