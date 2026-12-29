@@ -59,8 +59,9 @@ export default {
       .map(value => value.trim())
       .filter(Boolean);
 
-    const corsOrigin =
-      allowedOrigins.includes(origin) ? origin : "";
+    const corsOrigin = allowedOrigins.includes(origin)
+      ? origin
+      : "";
 
     const corsHeaders = {
       "Access-Control-Allow-Origin": corsOrigin,
@@ -78,7 +79,7 @@ export default {
       });
     }
 
-    // Cloudflare serves the frontend files from this binding.
+    // Serve frontend assets.
     if (!url.pathname.startsWith("/api/")) {
       if (env.ASSETS) {
         return env.ASSETS.fetch(request);
@@ -98,7 +99,7 @@ export default {
       const method = request.method;
       let result;
 
-      // Public access request routes
+      // PUBLIC ACCESS REQUEST
       if (path === "/api/auth/request" && method === "POST") {
         result = await createAccessRequest(request, env);
       }
@@ -107,7 +108,7 @@ export default {
         result = await checkAccessStatus(request, url, env);
       }
 
-      // Owner routes
+      // OWNER AUTHENTICATION
       else if (path === "/api/owner/login" && method === "POST") {
         result = await ownerLogin(request, env);
       }
@@ -133,12 +134,12 @@ export default {
         result = await reviewRequest(request, env, "denied");
       }
 
-      // ESP32 route
+      // ESP32 TELEMETRY
       else if (path === "/api/telemetry" && method === "POST") {
         result = await receiveTelemetry(request, env);
       }
 
-      // All remaining API routes require an approved user session.
+      // AUTHENTICATED PROJECT USER ROUTES
       else {
         await requireProjectUser(request, env);
 
@@ -158,18 +159,11 @@ export default {
           result = await getAlerts(url, env);
         }
 
-        else if (
-          path === "/api/settings" &&
-          method === "PATCH"
-        ) {
+        else if (path === "/api/settings" && method === "PATCH") {
           result = await updateSettings(request, env);
         }
 
-        // Compatibility with the current controls.js file.
-        else if (
-          path === "/api/commands" &&
-          method === "POST"
-        ) {
+        else if (path === "/api/commands" && method === "POST") {
           result = await updateSettings(request, env);
         }
 
@@ -217,16 +211,9 @@ function requireConfiguration(env) {
 
   const missing = required.filter(key => !env[key]);
 
-  if (missing.length) {
+  if (missing.length || !env.DEVICE_ID) {
     throw new HTTPError(
       "Worker configuration is incomplete.",
-      500
-    );
-  }
-
-  if (!env.DEVICE_ID) {
-    throw new HTTPError(
-      "DEVICE_ID has not been configured.",
       500
     );
   }
@@ -455,7 +442,6 @@ async function requireProjectUser(request, env) {
     throw new HTTPError("Forbidden", 403);
   }
 
-  // Check the approval record on every authenticated request.
   const rows = await supabase(
     "access_requests?id=eq." +
       encodeURIComponent(payload.request_id) +
@@ -549,7 +535,6 @@ async function createAccessRequest(request, env) {
     );
   }
 
-  // Generate a random secret for this browser's request.
   const randomBytes = crypto.getRandomValues(
     new Uint8Array(32)
   );
@@ -588,7 +573,6 @@ async function createAccessRequest(request, env) {
 
   const accessRequest = rows[0];
 
-  // Send notification; an email failure does not cancel the request.
   const emailSent = await sendOwnerNotification(
     accessRequest,
     ip,
@@ -608,7 +592,7 @@ async function createAccessRequest(request, env) {
 
 
 // ========================================================
-// ACCESS REQUEST - CHECK STATUS SECURELY
+// ACCESS REQUEST - CHECK STATUS
 // ========================================================
 
 async function checkAccessStatus(request, url, env) {
@@ -779,16 +763,16 @@ async function reviewRequest(request, env, status) {
         "Prefer": "return=representation"
       },
       body: JSON.stringify({
-  status,
-  reviewed_at: new Date().toISOString(),
-  ...(status === "approved"
-    ? {
-        expires_at: new Date(
-          Date.now() + 8 * 60 * 60 * 1000
-        ).toISOString()
-      }
-    : {})
-})
+        status,
+        reviewed_at: new Date().toISOString(),
+        ...(status === "approved"
+          ? {
+              expires_at: new Date(
+                Date.now() + 8 * 60 * 60 * 1000
+              ).toISOString()
+            }
+          : {})
+      })
     },
     env
   );
@@ -838,7 +822,6 @@ async function sendOwnerNotification(
 
   const dashboardLink = env.OWNER_DASHBOARD_URL || "";
 
-  // Only allow normal web links in the notification.
   let safeDashboardLink = "";
 
   try {
@@ -1003,8 +986,6 @@ async function getDashboard(url, env) {
   );
 
   const latest = readings?.[0] || null;
-
-  // The dashboard chart expects an array in chronological order.
   const chronologicalReadings = [...(readings || [])].reverse();
 
   return {
@@ -1150,17 +1131,10 @@ async function updateSettings(request, env) {
       headers: {
         "Prefer": "resolution=merge-duplicates,return=representation"
       },
-body: JSON.stringify({
-  status,
-  reviewed_at: new Date().toISOString(),
-  ...(status === "approved"
-    ? {
-        expires_at: new Date(
-          Date.now() + 8 * 60 * 60 * 1000
-        ).toISOString()
-      }
-    : {})
-})
+      body: JSON.stringify(update)
+    },
+    env
+  );
 
   return {
     success: true,
