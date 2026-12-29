@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>FireGuard | Settings</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/dashboard.css">
+    <link rel="stylesheet" href="css/responsive.css">
+</head>
+
+<body>
+
+<div class="app">
+
+    <aside class="sidebar">
+
+        <div class="sidebar-brand">
+            🔥 Fire<span>Guard</span>
+        </div>
+
+        <div class="menu-title">MONITORING</div>
+
+        <nav>
+            <a href="dashboard.html">▦ Dashboard</a>
+            <a href="history.html">◷ History</a>
+            <a href="alerts.html">⚠ Alerts</a>
+            <a href="controls.html">⏻ Controls</a>
+            <a href="settings.html" class="active">⚙ Settings</a>
+        </nav>
+
+        <div class="sidebar-bottom">
+            <button class="logout-button"
+                    onclick="FireGuard.logout()">
+                Logout
+            </button>
+        </div>
+
+    </aside>
+
+    <main class="main-content">
+
+        <header class="topbar">
+
+            <div>
+                <p class="eyebrow">SYSTEM CONFIGURATION</p>
+                <h1>Settings</h1>
+            </div>
+
+            <div class="topbar-right">
+                <span id="currentTime">--:--:--</span>
+            </div>
+
+        </header>
+
+        <section class="settings-grid">
+
+            <article class="panel">
+
+                <h2>Device Configuration</h2>
+
+                <p>
+                    Enter the device ID assigned to your ESP32.
+                </p>
+
+                <div class="form-group">
+
+                    <label for="deviceId">ESP32 Device ID</label>
+
+                    <input
+                        type="text"
+                        id="deviceId"
+                        value="fireguard-01"
+                        maxlength="64"
+                        placeholder="fireguard-01"
+                    >
+
+                </div>
+
+                <button class="primary-button"
+                        id="saveSettings">
+                    Save Device Settings
+                </button>
+
+                <div id="settingsMessage"
+                     class="message"></div>
+
+            </article>
+
+            <article class="panel">
+
+                <h2>Account Information</h2>
+
+                <div class="hardware-list">
+
+                    <div class="hardware-row">
+                        <span>Signed-in email</span>
+                        <strong id="accountEmail">--</strong>
+                    </div>
+
+                    <div class="hardware-row">
+                        <span>Authentication</span>
+                        <strong>Supabase</strong>
+                    </div>
+
+                    <div class="hardware-row">
+                        <span>Communication</span>
+                        <strong>HTTPS</strong>
+                    </div>
+
+                    <div class="hardware-row">
+                        <span>Device status</span>
+                        <strong id="settingsDeviceStatus">
+                            Unknown
+                        </strong>
+                    </div>
+
+                </div>
+
+                <button class="danger-button"
+                        onclick="FireGuard.logout()">
+                    Sign Out
+                </button>
+
+            </article>
+
+            <article class="panel">
+
+                <h2>Hardware Safety</h2>
+
+                <p>
+                    Emergency protection must remain active
+                    independently of dashboard preferences.
+                </p>
+
+                <ul class="settings-list">
+                    <li>Flame detection remains local.</li>
+                    <li>Gas detection can stop ventilation.</li>
+                    <li>Remote pump activation is disabled.</li>
+                    <li>Emergency alarm cannot be remotely muted.</li>
+                    <li>Internet loss must not stop local alarms.</li>
+                </ul>
+
+            </article>
+
+        </section>
+
+    </main>
+
+</div>
+
+<script src="js/auth.js"></script>
+
+<script>
+    const deviceInput = document.getElementById("deviceId");
+    const settingsMessage =
+        document.getElementById("settingsMessage");
+
+    deviceInput.value = FireGuard.getDeviceId();
+
+    document.getElementById("accountEmail").textContent =
+        FireGuard.getSession()?.email || "--";
+
+    document.getElementById("saveSettings")
+        .addEventListener("click", async function () {
+
+        const id = deviceInput.value.trim();
+
+        if (!/^[a-zA-Z0-9_-]{3,64}$/.test(id)) {
+            settingsMessage.textContent =
+                "Invalid device ID.";
+
+            settingsMessage.className = "message error";
+            return;
+        }
+
+        FireGuard.setDeviceId(id);
+
+        settingsMessage.textContent =
+            "Device preference saved.";
+
+        settingsMessage.className = "message success";
+
+        try {
+            await FireGuard.api("/api/latest");
+
+            document.getElementById(
+                "settingsDeviceStatus"
+            ).textContent = "API reachable";
+
+        } catch (error) {
+            document.getElementById(
+                "settingsDeviceStatus"
+            ).textContent = "Not connected";
+        }
+    });
+
+    FireGuard.api("/api/latest")
+        .then(() => {
+            document.getElementById(
+                "settingsDeviceStatus"
+            ).textContent = "API reachable";
+        })
+        .catch(() => {
+            document.getElementById(
+                "settingsDeviceStatus"
+            ).textContent = "Not connected";
+        });
+</script>
+
+</body>
+</html>

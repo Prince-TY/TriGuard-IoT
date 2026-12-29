@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>FireGuard | Dashboard</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/dashboard.css">
+    <link rel="stylesheet" href="css/responsive.css">
+</head>
+
+<body>
+
+    <div class="app">
+
+        <aside class="sidebar">
+
+            <div class="sidebar-brand">
+                🔥 Fire<span>Guard</span>
+            </div>
+
+            <div class="menu-title">MONITORING</div>
+
+            <nav>
+                <a href="dashboard.html" class="active">
+                    <span>▦</span> Dashboard
+                </a>
+
+                <a href="history.html">
+                    <span>◷</span> History
+                </a>
+
+                <a href="alerts.html">
+                    <span>⚠</span> Alerts
+                </a>
+
+                <a href="controls.html">
+                    <span>⏻</span> Controls
+                </a>
+
+                <a href="settings.html">
+                    <span>⚙</span> Settings
+                </a>
+            </nav>
+
+            <div class="sidebar-bottom">
+                <button class="logout-button"
+                        onclick="FireGuard.logout()">
+                    Logout
+                </button>
+            </div>
+
+        </aside>
+
+        <main class="main-content">
+
+            <header class="topbar">
+
+                <div>
+                    <p class="eyebrow">FIRE & GAS PROTECTION</p>
+                    <h1>System Dashboard</h1>
+                </div>
+
+                <div class="topbar-right">
+
+                    <span class="live-badge">
+                        <i></i> MONITORING
+                    </span>
+
+                    <span id="currentTime">--:--:--</span>
+
+                    <button class="logout-button mobile-logout"
+                            onclick="FireGuard.logout()">
+                        Logout
+                    </button>
+
+                </div>
+
+            </header>
+
+            <div class="status-banner safe"
+                 id="systemBanner">
+
+                <div>
+                    <span id="systemIcon">●</span>
+                    <strong id="systemStatus">
+                        Waiting for device data
+                    </strong>
+                </div>
+
+                <small id="deviceStatus">
+                    Connecting to FireGuard API...
+                </small>
+
+            </div>
+
+            <section class="sensor-grid">
+
+                <article class="sensor-card temperature-card">
+
+                    <div class="sensor-header">
+                        <span>Temperature</span>
+                        <span>🌡️</span>
+                    </div>
+
+                    <div class="sensor-value">
+                        <span id="temperature">--</span>
+                        <small>°C</small>
+                    </div>
+
+                    <p>DHT11 sensor</p>
+                </article>
+
+                <article class="sensor-card humidity-card">
+
+                    <div class="sensor-header">
+                        <span>Humidity</span>
+                        <span>💧</span>
+                    </div>
+
+                    <div class="sensor-value">
+                        <span id="humidity">--</span>
+                        <small>%</small>
+                    </div>
+
+                    <p>DHT11 sensor</p>
+                </article>
+
+                <article class="sensor-card gas-card">
+
+                    <div class="sensor-header">
+                        <span>Gas / Smoke</span>
+                        <span>◉</span>
+                    </div>
+
+                    <div class="sensor-value">
+                        <span id="gasLevel">--</span>
+                        <small>ADC</small>
+                    </div>
+
+                    <p id="gasStatus">No data</p>
+                </article>
+
+                <article class="sensor-card flame-card">
+
+                    <div class="sensor-header">
+                        <span>Flame Sensor</span>
+                        <span>🔥</span>
+                    </div>
+
+                    <div class="sensor-value flame-value"
+                         id="flameStatus">
+                        UNKNOWN
+                    </div>
+
+                    <p>Digital flame detection</p>
+                </article>
+
+            </section>
+
+            <section class="dashboard-grid">
+
+                <article class="panel">
+
+                    <div class="panel-header">
+                        <h2>Sensor Activity</h2>
+                        <span>Recent readings</span>
+                    </div>
+
+                    <div class="chart-legend">
+                        <span class="temp-dot">Temperature</span>
+                        <span class="humidity-dot">Humidity</span>
+                    </div>
+
+                    <div class="chart-container">
+                        <canvas id="sensorChart"></canvas>
+                    </div>
+
+                </article>
+
+                <article class="panel">
+
+                    <div class="panel-header">
+                        <h2>Hardware Status</h2>
+                        <span>ESP32 outputs</span>
+                    </div>
+
+                    <div class="hardware-list">
+
+                        <div class="hardware-row">
+                            <span>🌀 Cooling Fan</span>
+                            <strong id="fanStatus">--</strong>
+                        </div>
+
+                        <div class="hardware-row">
+                            <span>🚿 Water Pump</span>
+                            <strong id="pumpStatus">--</strong>
+                        </div>
+
+                        <div class="hardware-row">
+                            <span>🔔 Buzzer</span>
+                            <strong id="buzzerStatus">--</strong>
+                        </div>
+
+                        <div class="hardware-row">
+                            <span>🔴 Red LED</span>
+                            <strong id="redStatus">--</strong>
+                        </div>
+
+                        <div class="hardware-row">
+                            <span>🟢 Green LED</span>
+                            <strong id="greenStatus">--</strong>
+                        </div>
+
+                        <div class="hardware-row">
+                            <span>⚙ Fan Mode</span>
+                            <strong id="fanModeStatus">--</strong>
+                        </div>
+
+                    </div>
+
+                    <a href="controls.html"
+                       class="secondary-button">
+                        Open Hardware Controls
+                    </a>
+
+                </article>
+
+            </section>
+
+            <section class="panel latest-panel">
+
+                <div class="panel-header">
+                    <h2>Latest Activity</h2>
+
+                    <a href="history.html">View full history →</a>
+                </div>
+
+                <div id="recentReadings">
+                    <p class="empty-state">
+                        Waiting for sensor readings...
+                    </p>
+                </div>
+
+            </section>
+
+            <footer class="app-footer">
+                FireGuard IoT © 2026 • Intelligent Protection
+            </footer>
+
+        </main>
+
+    </div>
+
+    <script src="js/auth.js"></script>
+    <script src="js/dashboard.js"></script>
+
+</body>
+</html>
