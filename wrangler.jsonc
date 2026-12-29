@@ -1,5 +1,7 @@
 
 {
+
+    
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "triguard-iot",
   "main": "worker/index.js",
