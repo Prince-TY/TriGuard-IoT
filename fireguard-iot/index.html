@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -15,15 +16,20 @@
     <div class="login-container">
 
         <div class="login-brand">
-            <img src="../assets/logo.png" alt="FireGuard"
-                 class="brand-logo"
-                 onerror="this.style.display='none'">
+
+            <img
+                src="../assets/logo.png"
+                alt="FireGuard"
+                class="brand-logo"
+                onerror="this.style.display='none'"
+            >
 
             <div class="brand-icon">🔥</div>
 
             <h1>Fire<span>Guard</span></h1>
 
             <p>INTELLIGENT FIRE & GAS MONITORING SYSTEM</p>
+
         </div>
 
         <div class="login-card">
@@ -31,24 +37,27 @@
             <h2>Welcome Back</h2>
 
             <p class="subtitle">
-                Sign in to access your FireGuard system
+                Enter your Project ID and password to request access.
             </p>
 
             <form id="loginForm">
 
                 <div class="form-group">
-                    <label for="email">Email Address</label>
+
+                    <label for="projectId">Project ID</label>
 
                     <input
-                        type="email"
-                        id="email"
-                        placeholder="Enter your email"
+                        type="text"
+                        id="projectId"
+                        placeholder="Enter The Project ID"
                         autocomplete="username"
                         required
                     >
+
                 </div>
 
                 <div class="form-group">
+
                     <label for="password">Password</label>
 
                     <input
@@ -58,6 +67,7 @@
                         autocomplete="current-password"
                         required
                     >
+
                 </div>
 
                 <div class="password-row">
@@ -67,22 +77,28 @@
                         Remember me
                     </label>
 
-                    <button type="button"
-                            class="text-button"
-                            id="togglePassword">
+                    <button
+                        type="button"
+                        class="text-button"
+                        id="togglePassword"
+                    >
                         Show password
                     </button>
 
                 </div>
 
-                <div id="loginMessage"
-                     class="message"
-                     aria-live="polite"></div>
+                <div
+                    id="loginMessage"
+                    class="message"
+                    aria-live="polite"
+                ></div>
 
-                <button type="submit"
-                        class="primary-button"
-                        id="loginButton">
-                    Sign In
+                <button
+                    type="submit"
+                    class="primary-button"
+                    id="loginButton"
+                >
+                    Request Access
                 </button>
 
             </form>
