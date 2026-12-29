@@ -1,0 +1,13 @@
+
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "triguard-iot",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-29",
+  "workers_dev": true,
+  "assets": {
+    "directory": "./fireguard-iot",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  }
+}
