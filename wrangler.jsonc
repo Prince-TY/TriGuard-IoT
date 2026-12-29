@@ -1,12 +1,18 @@
 
 {
-
-    
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "triguard-iot",
   "main": "worker/index.js",
   "compatibility_date": "2026-12-29",
   "workers_dev": true,
+
+  "vars": {
+    "ALLOWED_ORIGIN": "https://triguard-iot.prinxedenmark74.workers.dev",
+    "DEVICE_ID": "TRIGUARD-ESP32-01",
+    "OWNER_ID": "GIP-001",
+    "SUPABASE_URL": "https://csdwbvboehpqffxsdlig.supabase.co/rest/v1/"
+  },
+
   "assets": {
     "directory": "./fireguard-iot",
     "binding": "ASSETS",
