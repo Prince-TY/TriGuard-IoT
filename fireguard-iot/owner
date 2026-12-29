@@ -1,0 +1,339 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TriGuard IoT | Owner Dashboard</title>
+
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/responsive.css">
+
+    <style>
+        body {
+            min-height: 100vh;
+            padding: 25px;
+            background: #080e1b;
+            color: #edf4ff;
+            font-family: Arial, sans-serif;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1050px;
+            margin: 40px auto;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 15px;
+            margin-bottom: 30px;
+        }
+
+        .brand {
+            font-size: 27px;
+            font-weight: bold;
+            letter-spacing: 1px;
+        }
+
+        .brand span {
+            color: #22d3ee;
+        }
+
+        .card {
+            background: #101b2e;
+            border: 1px solid #22324b;
+            border-radius: 14px;
+            padding: 25px;
+            margin-bottom: 20px;
+        }
+
+        .login-box {
+            max-width: 440px;
+            margin: 70px auto;
+        }
+
+        .login-box h2 {
+            margin-bottom: 8px;
+        }
+
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 9px;
+            margin: 20px 0;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 13px;
+            background: #080e1b;
+            color: #edf4ff;
+            border: 1px solid #22324b;
+            border-radius: 8px;
+        }
+
+        button {
+            cursor: pointer;
+            padding: 11px 17px;
+            border: none;
+            border-radius: 7px;
+            font-weight: bold;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .primary {
+            background: #22d3ee;
+            color: #06202a;
+        }
+
+        .secondary {
+            background: #22324b;
+            color: white;
+        }
+
+        .danger {
+            background: #991b1b;
+            color: white;
+        }
+
+        .full {
+            width: 100%;
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .request-card {
+            background: #0a1323;
+            border: 1px solid #22324b;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 15px;
+        }
+
+        .request-card p {
+            overflow-wrap: anywhere;
+            font-size: 13px;
+        }
+
+        .request-actions {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-top: 18px;
+        }
+
+        .message {
+            display: none;
+            padding: 13px;
+            border-radius: 8px;
+            margin: 15px 0;
+            font-size: 13px;
+        }
+
+        .message.error {
+            display: block;
+            background: #450a0a;
+            color: #fecaca;
+        }
+
+        .message.success {
+            display: block;
+            background: #052e16;
+            color: #bbf7d0;
+        }
+
+        .message.info {
+            display: block;
+            background: #082f49;
+            color: #bae6fd;
+        }
+
+        .empty {
+            text-align: center;
+            padding: 35px 10px;
+            color: #8b9bb4;
+        }
+
+        .muted {
+            color: #8b9bb4;
+        }
+
+        footer {
+            text-align: center;
+            margin-top: 35px;
+            color: #8b9bb4;
+            font-size: 12px;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
+
+        @media(max-width: 600px) {
+            body {
+                padding: 12px;
+            }
+
+            .card {
+                padding: 18px;
+            }
+
+            .header {
+                align-items: flex-start;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- BRAND HEADER -->
+        <header class="header">
+            <div class="brand">
+                TRI<span>GUARD</span> IoT
+            </div>
+
+            <div class="muted">
+                Owner Administration
+            </div>
+        </header>
+
+
+        <!-- OWNER LOGIN -->
+        <section id="ownerLogin" class="card login-box">
+
+            <h2>Owner Login</h2>
+
+            <p class="muted">
+                Sign in to manage TriGuard access requests.
+            </p>
+
+            <div id="ownerLoginMessage" class="message"></div>
+
+            <form id="ownerLoginForm">
+
+                <div class="form-group">
+                    <label for="ownerId">Owner ID</label>
+
+                    <input
+                        type="text"
+                        id="ownerId"
+                        placeholder="Enter Owner ID"
+                        required
+                        autocomplete="username"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="ownerPassword">Password</label>
+
+                    <input
+                        type="password"
+                        id="ownerPassword"
+                        placeholder="Enter Owner Password"
+                        required
+                        autocomplete="current-password"
+                    >
+                </div>
+
+                <button
+                    type="submit"
+                    id="ownerLoginButton"
+                    class="primary full"
+                >
+                    Sign In
+                </button>
+
+            </form>
+
+            <p class="muted">
+                Authorized owners only.
+            </p>
+
+        </section>
+
+
+        <!-- OWNER DASHBOARD -->
+        <section id="ownerDashboard" hidden>
+
+            <div class="card">
+
+                <div class="header">
+
+                    <div>
+                        <h2>Owner Dashboard</h2>
+
+                        <p class="muted">
+                            Manage project access requests.
+                        </p>
+                    </div>
+
+                    <div class="toolbar">
+
+                        <button
+                            id="refreshButton"
+                            class="secondary"
+                            type="button"
+                        >
+                            Refresh
+                        </button>
+
+                        <button
+                            id="logoutButton"
+                            class="danger"
+                            type="button"
+                        >
+                            Logout
+                        </button>
+
+                    </div>
+
+                </div>
+
+                <div id="dashboardMessage" class="message"></div>
+
+                <h3>
+                    Pending Requests
+                    (<span id="requestCount">0</span>)
+                </h3>
+
+                <div id="requestsList">
+
+                    <div class="empty">
+                        Loading access requests...
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <footer>
+            TriGuard IoT — Detect. Monitor. Protect.
+            <br>
+            Secure Owner Administration
+        </footer>
+
+    </div>
+
+
+    <script src="js/owner.js"></script>
+
+</body>
+</html>
