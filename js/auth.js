@@ -184,7 +184,7 @@ const FireGuard = {
     messageElement
 ) {
 
-    const maximumWait = 30 * 60 * 1000;
+    const maximumWait = 2 * 60 * 60 * 1000;
     const startedAt = Date.now();
 
     while (

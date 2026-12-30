@@ -430,41 +430,50 @@ async function requireOwner(request, env) {
 }
 
 async function requireProjectUser(request, env) {
-  const payload = await verifyToken(
-    bearerToken(request),
-    env
-  );
 
-  if (
-    payload.role !== "user" ||
-    !payload.request_id
-  ) {
-    throw new HTTPError("Forbidden", 403);
-  }
+    const payload = await verifyToken(
+        bearerToken(request),
+        env
+    );
 
-  const rows = await supabase(
-    "access_requests?id=eq." +
-      encodeURIComponent(payload.request_id) +
-      "&select=id,status,expires_at",
-    { method: "GET" },
-    env
-  );
+    // Allow authenticated owners to access monitoring APIs.
+    if (payload.role === "owner") {
+        return payload;
+    }
 
-  if (!rows || !rows.length) {
-    throw new HTTPError("Unauthorized", 401);
-  }
+    // Normal project-user authentication.
+    if (
+        payload.role !== "user" ||
+        !payload.request_id
+    ) {
+        throw new HTTPError("Forbidden", 403);
+    }
 
-  const access = rows[0];
+    const rows = await supabase(
+        "access_requests?id=eq." +
+        encodeURIComponent(payload.request_id) +
+        "&select=id,status,expires_at",
+        {
+            method: "GET"
+        },
+        env
+    );
 
-  if (
-    access.status !== "approved" ||
-    !access.expires_at ||
-    new Date(access.expires_at).getTime() <= Date.now()
-  ) {
-    throw new HTTPError("Unauthorized", 401);
-  }
+    if (!rows || !rows.length) {
+        throw new HTTPError("Unauthorized", 401);
+    }
 
-  return payload;
+    const access = rows[0];
+
+    if (
+        access.status !== "approved" ||
+        !access.expires_at ||
+        new Date(access.expires_at).getTime() <= Date.now()
+    ) {
+        throw new HTTPError("Unauthorized", 401);
+    }
+
+    return payload;
 }
 
 

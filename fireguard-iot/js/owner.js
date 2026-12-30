@@ -1,38 +1,53 @@
+"use strict";
 
 const API_URL =
     "https://triguard-iot.prinxedenmark74.workers.dev";
 
 const OWNER_TOKEN_KEY = "triguard_owner_token";
+const USER_SESSION_KEY = "fireguard_session";
 
-const loginSection =
-    document.getElementById("ownerLogin");
+const loginSection = document.getElementById("ownerLogin");
+const dashboardSection = document.getElementById("ownerDashboard");
+const loginForm = document.getElementById("ownerLoginForm");
 
-const dashboardSection =
-    document.getElementById("ownerDashboard");
+const loginMessage = document.getElementById("ownerLoginMessage");
+const dashboardMessage = document.getElementById("dashboardMessage");
 
-const loginForm =
-    document.getElementById("ownerLoginForm");
+const requestsList = document.getElementById("requestsList");
+const requestCount = document.getElementById("requestCount");
 
-const loginMessage =
-    document.getElementById("ownerLoginMessage");
+const loginButton = document.getElementById("ownerLoginButton");
+const refreshButton = document.getElementById("refreshButton");
+const logoutButton = document.getElementById("logoutButton");
+const mainDashboardButton =
+    document.getElementById("mainDashboardButton");
 
-const dashboardMessage =
-    document.getElementById("dashboardMessage");
 
-const requestsList =
-    document.getElementById("requestsList");
+// =====================================
+// MESSAGES
+// =====================================
 
-const requestCount =
-    document.getElementById("requestCount");
+function showMessage(element, message, type) {
+    if (!element) return;
 
-const loginButton =
-    document.getElementById("ownerLoginButton");
+    element.textContent = message;
+    element.className = "message " + type;
+}
 
-const refreshButton =
-    document.getElementById("refreshButton");
 
-const logoutButton =
-    document.getElementById("logoutButton");
+// =====================================
+// LOGIN / DASHBOARD VISIBILITY
+// =====================================
+
+function showLogin() {
+    loginSection.hidden = false;
+    dashboardSection.hidden = true;
+}
+
+function showDashboard() {
+    loginSection.hidden = true;
+    dashboardSection.hidden = false;
+}
 
 
 // =====================================
@@ -41,52 +56,48 @@ const logoutButton =
 
 async function apiRequest(path, options = {}) {
 
-    const token =
-        localStorage.getItem(OWNER_TOKEN_KEY);
+    const token = localStorage.getItem(OWNER_TOKEN_KEY);
 
-    const response = await fetch(
-        API_URL + path,
-        {
+    const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+    };
+
+    if (token) {
+        headers.Authorization = "Bearer " + token;
+    }
+
+    let response;
+
+    try {
+        response = await fetch(API_URL + path, {
             ...options,
-
-            headers: {
-                "Content-Type": "application/json",
-
-                ...(token
-                    ? {
-                        "Authorization": "Bearer " + token
-                    }
-                    : {}),
-
-                ...(options.headers || {})
-            }
-        }
-    );
+            headers,
+            cache: "no-store"
+        });
+    } catch (error) {
+        throw new Error(
+            "Unable to connect to TriGuard server. Check your internet connection."
+        );
+    }
 
     let data;
 
     try {
         data = await response.json();
     } catch {
-        throw new Error(
-            "Invalid server response."
-        );
+        throw new Error("The server returned an invalid response.");
     }
 
     if (!response.ok) {
 
-        if (response.status === 401 ||
-            response.status === 403) {
-
+        if (response.status === 401 || response.status === 403) {
             localStorage.removeItem(OWNER_TOKEN_KEY);
-
+            sessionStorage.removeItem(USER_SESSION_KEY);
             showLogin();
-
         }
 
-        throw new Error(
-            data.error || "Request failed."
-        );
+        throw new Error(data.error || "The request failed.");
     }
 
     return data;
@@ -94,118 +105,61 @@ async function apiRequest(path, options = {}) {
 
 
 // =====================================
-// DISPLAY MESSAGES
-// =====================================
-
-function showMessage(element, message, type) {
-
-    element.textContent = message;
-
-    element.className = "message " + type;
-}
-
-
-// =====================================
-// SHOW LOGIN
-// =====================================
-
-function showLogin() {
-
-    loginSection.hidden = false;
-
-    dashboardSection.hidden = true;
-
-}
-
-
-// =====================================
-// SHOW DASHBOARD
-// =====================================
-
-function showDashboard() {
-
-    loginSection.hidden = true;
-
-    dashboardSection.hidden = false;
-
-}
-
-
-// =====================================
 // OWNER LOGIN
 // =====================================
 
-loginForm.addEventListener(
-    "submit",
-    async function(event) {
+loginForm.addEventListener("submit", async function(event) {
 
-        event.preventDefault();
+    event.preventDefault();
 
-        loginButton.disabled = true;
+    loginButton.disabled = true;
+    loginButton.textContent = "Signing in...";
 
-        loginButton.textContent = "Signing in...";
+    loginMessage.className = "message";
 
-        loginMessage.className = "message";
+    try {
 
-        try {
+        const ownerId =
+            document.getElementById("ownerId").value.trim();
 
-            const ownerId =
-                document.getElementById("ownerId").value.trim();
+        const password =
+            document.getElementById("ownerPassword").value;
 
-            const password =
-                document.getElementById("ownerPassword").value;
-
-            const data = await apiRequest(
-                "/api/owner/login",
-                {
-                    method: "POST",
-
-                    body: JSON.stringify({
-                        ownerId: ownerId,
-                        password: password
-                    })
-                }
-            );
-
-            if (!data.token) {
-
-                throw new Error(
-                    "Owner token was not returned."
-                );
-
+        const data = await apiRequest(
+            "/api/owner/login",
+            {
+                method: "POST",
+                body: JSON.stringify({
+                    ownerId,
+                    password
+                })
             }
+        );
 
-            localStorage.setItem(
-                OWNER_TOKEN_KEY,
-                data.token
-            );
-
-            document.getElementById(
-                "ownerPassword"
-            ).value = "";
-
-            showDashboard();
-
-            await loadRequests();
-
-        } catch(error) {
-
-            showMessage(
-                loginMessage,
-                error.message,
-                "error"
-            );
-
-        } finally {
-
-            loginButton.disabled = false;
-
-            loginButton.textContent = "Sign In";
-
+        if (!data.success || !data.token) {
+            throw new Error("Owner authentication failed.");
         }
 
+        localStorage.setItem(OWNER_TOKEN_KEY, data.token);
+
+        document.getElementById("ownerPassword").value = "";
+
+        showDashboard();
+
+        await loadRequests();
+
+    } catch (error) {
+
+        showMessage(loginMessage, error.message, "error");
+
+    } finally {
+
+        loginButton.disabled = false;
+        loginButton.textContent = "Sign In";
+
     }
-);
+
+});
 
 
 // =====================================
@@ -214,35 +168,32 @@ loginForm.addEventListener(
 
 async function loadRequests() {
 
-    requestsList.innerHTML = `
-        <div class="empty">
-            Loading requests...
-        </div>
-    `;
-
     refreshButton.disabled = true;
+
+    requestsList.textContent = "Loading requests...";
 
     try {
 
         const data = await apiRequest(
             "/api/owner/requests",
-            {
-                method: "GET"
-            }
+            { method: "GET" }
         );
 
-        const requests = data.requests || [];
+        const requests = Array.isArray(data.requests)
+            ? data.requests
+            : [];
 
-        requestCount.textContent =
-            requests.length;
+        requestCount.textContent = requests.length;
+
+        requestsList.replaceChildren();
 
         if (requests.length === 0) {
 
-            requestsList.innerHTML = `
-                <div class="empty">
-                    No pending access requests.
-                </div>
-            `;
+            const empty = document.createElement("div");
+            empty.className = "empty";
+            empty.textContent = "No pending access requests.";
+
+            requestsList.appendChild(empty);
 
             showMessage(
                 dashboardMessage,
@@ -251,137 +202,74 @@ async function loadRequests() {
             );
 
             return;
-
         }
 
-        dashboardMessage.className = "message";
+        requests.forEach(request => {
 
-        requestsList.innerHTML = "";
-
-        requests.forEach(function(request) {
-
-            const card =
-                document.createElement("div");
-
+            const card = document.createElement("div");
             card.className = "request-card";
 
-            const requestId =
-                document.createElement("p");
+            function addDetail(label, value) {
+                const paragraph = document.createElement("p");
+                const strong = document.createElement("strong");
 
-            requestId.innerHTML =
-                "<strong>Request ID:</strong> ";
+                strong.textContent = label + ": ";
+                paragraph.appendChild(strong);
 
-            requestId.appendChild(
-                document.createTextNode(request.id || "--")
+                paragraph.appendChild(
+                    document.createTextNode(value || "--")
+                );
+
+                card.appendChild(paragraph);
+            }
+
+            addDetail("Request ID", request.id);
+            addDetail("Status", request.status);
+            addDetail(
+                "Requested",
+                request.requested_at
+                    ? new Date(request.requested_at).toLocaleString()
+                    : "--"
             );
-
-            const status =
-                document.createElement("p");
-
-            status.innerHTML =
-                "<strong>Status:</strong> Pending";
-
-            const requestTime =
-                document.createElement("p");
-
-            requestTime.innerHTML =
-                "<strong>Requested:</strong> ";
-
-            requestTime.appendChild(
-                document.createTextNode(
-                    request.requested_at
-                        ? new Date(
-                            request.requested_at
-                        ).toLocaleString()
-                        : "--"
-                )
+            addDetail(
+                "Expires",
+                request.expires_at
+                    ? new Date(request.expires_at).toLocaleString()
+                    : "--"
             );
+            addDetail("Browser", request.user_agent);
 
-            const expiry =
-                document.createElement("p");
-
-            expiry.innerHTML =
-                "<strong>Expires:</strong> ";
-
-            expiry.appendChild(
-                document.createTextNode(
-                    request.expires_at
-                        ? new Date(
-                            request.expires_at
-                        ).toLocaleString()
-                        : "--"
-                )
-            );
-
-            const browser =
-                document.createElement("p");
-
-            browser.innerHTML =
-                "<strong>Browser:</strong> ";
-
-            browser.appendChild(
-                document.createTextNode(
-                    request.user_agent || "Not available"
-                )
-            );
-
-            const actions =
-                document.createElement("div");
-
+            const actions = document.createElement("div");
             actions.className = "request-actions";
 
-            const approveButton =
-                document.createElement("button");
-
+            const approveButton = document.createElement("button");
             approveButton.className = "primary";
-
             approveButton.textContent = "Approve";
 
-            approveButton.addEventListener(
-                "click",
-                function() {
-                    reviewRequest(
-                        request.id,
-                        "approve",
-                        approveButton,
-                        denyButton
-                    );
-                }
-            );
-
-            const denyButton =
-                document.createElement("button");
-
+            const denyButton = document.createElement("button");
             denyButton.className = "danger";
-
             denyButton.textContent = "Deny";
 
-            denyButton.addEventListener(
-                "click",
-                function() {
-                    reviewRequest(
-                        request.id,
-                        "deny",
-                        approveButton,
-                        denyButton
-                    );
-                }
-            );
+            approveButton.addEventListener("click", () => {
+                reviewRequest(
+                    request.id,
+                    "approve",
+                    approveButton,
+                    denyButton
+                );
+            });
 
-            actions.append(
-                approveButton,
-                denyButton
-            );
+            denyButton.addEventListener("click", () => {
+                reviewRequest(
+                    request.id,
+                    "deny",
+                    approveButton,
+                    denyButton
+                );
+            });
 
-            card.append(
-                requestId,
-                status,
-                requestTime,
-                expiry,
-                browser,
-                actions
-            );
-
+            actions.append(approveButton, denyButton);
+            card.appendChild(actions);
             requestsList.appendChild(card);
 
         });
@@ -392,19 +280,15 @@ async function loadRequests() {
             "info"
         );
 
-    } catch(error) {
+    } catch (error) {
+
+        requestsList.textContent = "Unable to load access requests.";
 
         showMessage(
             dashboardMessage,
             error.message,
             "error"
         );
-
-        requestsList.innerHTML = `
-            <div class="empty">
-                Unable to load requests.
-            </div>
-        `;
 
     } finally {
 
@@ -416,7 +300,7 @@ async function loadRequests() {
 
 
 // =====================================
-// APPROVE OR DENY REQUEST
+// APPROVE OR DENY
 // =====================================
 
 async function reviewRequest(
@@ -438,21 +322,18 @@ async function reviewRequest(
     }
 
     approveButton.disabled = true;
-
     denyButton.disabled = true;
 
     try {
 
-        const endpoint =
-            action === "approve"
-                ? "/api/owner/requests/approve"
-                : "/api/owner/requests/deny";
+        const endpoint = action === "approve"
+            ? "/api/owner/requests/approve"
+            : "/api/owner/requests/deny";
 
         const data = await apiRequest(
             endpoint,
             {
                 method: "POST",
-
                 body: JSON.stringify({
                     request_id: requestId
                 })
@@ -461,14 +342,13 @@ async function reviewRequest(
 
         showMessage(
             dashboardMessage,
-            data.message ||
-                "Access request " + actionText + "d successfully.",
+            data.message || ("Access request " + actionText + "d."),
             "success"
         );
 
         await loadRequests();
 
-    } catch(error) {
+    } catch (error) {
 
         showMessage(
             dashboardMessage,
@@ -477,7 +357,6 @@ async function reviewRequest(
         );
 
         approveButton.disabled = false;
-
         denyButton.disabled = false;
 
     }
@@ -486,37 +365,63 @@ async function reviewRequest(
 
 
 // =====================================
-// REFRESH REQUESTS
+// REFRESH
 // =====================================
 
-refreshButton.addEventListener(
-    "click",
-    loadRequests
-);
+refreshButton.addEventListener("click", loadRequests);
+
+
+// =====================================
+// OPEN MAIN MONITORING DASHBOARD
+// =====================================
+
+mainDashboardButton.addEventListener("click", function() {
+
+    const ownerToken = localStorage.getItem(OWNER_TOKEN_KEY);
+
+    if (!ownerToken) {
+        showMessage(
+            dashboardMessage,
+            "Please sign in as the owner first.",
+            "error"
+        );
+        showLogin();
+        return;
+    }
+
+    // The existing dashboard auth.js reads this session key.
+    // The Worker will verify that the token belongs to an owner.
+    sessionStorage.setItem(
+        USER_SESSION_KEY,
+        JSON.stringify({
+            access_token: ownerToken,
+            expires_in: 28800
+        })
+    );
+
+    window.location.href = "dashboard.html";
+
+});
 
 
 // =====================================
 // LOGOUT
 // =====================================
 
-logoutButton.addEventListener(
-    "click",
-    function() {
+logoutButton.addEventListener("click", function() {
 
-        localStorage.removeItem(
-            OWNER_TOKEN_KEY
-        );
+    localStorage.removeItem(OWNER_TOKEN_KEY);
+    sessionStorage.removeItem(USER_SESSION_KEY);
 
-        showLogin();
+    showLogin();
 
-        showMessage(
-            loginMessage,
-            "You have logged out successfully.",
-            "success"
-        );
+    showMessage(
+        loginMessage,
+        "You have logged out successfully.",
+        "success"
+    );
 
-    }
-);
+});
 
 
 // =====================================
@@ -525,15 +430,11 @@ logoutButton.addEventListener(
 
 async function initializeOwnerDashboard() {
 
-    const token =
-        localStorage.getItem(OWNER_TOKEN_KEY);
+    const token = localStorage.getItem(OWNER_TOKEN_KEY);
 
     if (!token) {
-
         showLogin();
-
         return;
-
     }
 
     showDashboard();

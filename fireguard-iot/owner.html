@@ -1,9 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
     <title>TriGuard IoT | Owner Dashboard</title>
 
     <link rel="stylesheet" href="css/style.css">
@@ -76,12 +76,14 @@
             border-radius: 8px;
         }
 
-        button {
+        button, .owner-nav-button {
             cursor: pointer;
             padding: 11px 17px;
             border: none;
             border-radius: 7px;
             font-weight: bold;
+            text-decoration: none;
+            font-size: 13px;
         }
 
         button:disabled {
@@ -101,6 +103,20 @@
 
         .danger {
             background: #991b1b;
+            color: white;
+        }
+
+        .owner-nav-button {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: #22324b;
+            border: 1px solid #22d3ee;
+            color: #22d3ee;
+        }
+
+        .owner-nav-button:hover {
+            background: #164e63;
             color: white;
         }
 
@@ -193,147 +209,152 @@
             .header {
                 align-items: flex-start;
             }
+
+            .toolbar {
+                width: 100%;
+            }
+
+            .toolbar button,
+            .toolbar a {
+                flex: 1 1 auto;
+                text-align: center;
+            }
         }
     </style>
 </head>
 
 <body>
 
-    <div class="container">
+<div class="container">
 
-        <!-- BRAND HEADER -->
-        <header class="header">
-            <div class="brand">
-                TRI<span>GUARD</span> IoT
+    <header class="header">
+        <div class="brand">
+            TRI<span>GUARD</span> IoT
+        </div>
+
+        <div class="muted">
+            Owner Administration
+        </div>
+    </header>
+
+    <!-- OWNER LOGIN -->
+    <section id="ownerLogin" class="card login-box">
+
+        <h2>Owner Login</h2>
+
+        <p class="muted">
+            Sign in to manage TriGuard access requests.
+        </p>
+
+        <div id="ownerLoginMessage" class="message"
+             role="status" aria-live="polite"></div>
+
+        <form id="ownerLoginForm">
+
+            <div class="form-group">
+                <label for="ownerId">Owner ID</label>
+                <input
+                    type="text"
+                    id="ownerId"
+                    placeholder="Enter Owner ID"
+                    required
+                    autocomplete="username">
             </div>
 
-            <div class="muted">
-                Owner Administration
+            <div class="form-group">
+                <label for="ownerPassword">Password</label>
+                <input
+                    type="password"
+                    id="ownerPassword"
+                    placeholder="Enter Owner Password"
+                    required
+                    autocomplete="current-password">
             </div>
-        </header>
 
+            <button
+                type="submit"
+                id="ownerLoginButton"
+                class="primary full">
+                Sign In
+            </button>
 
-        <!-- OWNER LOGIN -->
-        <section id="ownerLogin" class="card login-box">
+        </form>
 
-            <h2>Owner Login</h2>
+        <p class="muted">Authorized owners only.</p>
 
-            <p class="muted">
-                Sign in to manage TriGuard access requests.
-            </p>
+    </section>
 
-            <div id="ownerLoginMessage" class="message"></div>
+    <!-- OWNER DASHBOARD -->
+    <section id="ownerDashboard" hidden>
 
-            <form id="ownerLoginForm">
+        <div class="card">
 
-                <div class="form-group">
-                    <label for="ownerId">Owner ID</label>
+            <div class="header">
 
-                    <input
-                        type="text"
-                        id="ownerId"
-                        placeholder="Enter Owner ID"
-                        required
-                        autocomplete="username"
-                    >
+                <div>
+                    <h2>Owner Dashboard</h2>
+                    <p class="muted">
+                        Manage project access requests.
+                    </p>
                 </div>
 
-                <div class="form-group">
-                    <label for="ownerPassword">Password</label>
+                <div class="toolbar">
 
-                    <input
-                        type="password"
-                        id="ownerPassword"
-                        placeholder="Enter Owner Password"
-                        required
-                        autocomplete="current-password"
-                    >
-                </div>
+                    <button
+                        id="mainDashboardButton"
+                        class="owner-nav-button"
+                        type="button">
+                        ← Main Dashboard
+                    </button>
 
-                <button
-                    type="submit"
-                    id="ownerLoginButton"
-                    class="primary full"
-                >
-                    Sign In
-                </button>
+                    <button
+                        id="refreshButton"
+                        class="secondary"
+                        type="button">
+                        Refresh
+                    </button>
 
-            </form>
-
-            <p class="muted">
-                Authorized owners only.
-            </p>
-
-        </section>
-
-
-        <!-- OWNER DASHBOARD -->
-        <section id="ownerDashboard" hidden>
-
-            <div class="card">
-
-                <div class="header">
-
-                    <div>
-                        <h2>Owner Dashboard</h2>
-
-                        <p class="muted">
-                            Manage project access requests.
-                        </p>
-                    </div>
-
-                    <div class="toolbar">
-
-                        <button
-                            id="refreshButton"
-                            class="secondary"
-                            type="button"
-                        >
-                            Refresh
-                        </button>
-
-                        <button
-                            id="logoutButton"
-                            class="danger"
-                            type="button"
-                        >
-                            Logout
-                        </button>
-
-                    </div>
-
-                </div>
-
-                <div id="dashboardMessage" class="message"></div>
-
-                <h3>
-                    Pending Requests
-                    (<span id="requestCount">0</span>)
-                </h3>
-
-                <div id="requestsList">
-
-                    <div class="empty">
-                        Loading access requests...
-                    </div>
+                    <button
+                        id="logoutButton"
+                        class="danger"
+                        type="button">
+                        Logout
+                    </button>
 
                 </div>
 
             </div>
 
-        </section>
+            <div
+                id="dashboardMessage"
+                class="message"
+                role="status"
+                aria-live="polite"></div>
 
+            <h3>
+                Pending Requests
+                (<span id="requestCount">0</span>)
+            </h3>
 
-        <footer>
-            TriGuard IoT — Detect. Monitor. Protect.
-            <br>
-            Secure Owner Administration
-        </footer>
+            <div id="requestsList">
+                <div class="empty">
+                    Loading access requests...
+                </div>
+            </div>
 
-    </div>
+        </div>
 
+    </section>
 
-    <script src="js/owner.js"></script>
+    <footer>
+        TriGuard IoT — Detect. Monitor. Protect.
+        <br>
+        Secure Owner Administration
+    </footer>
+
+</div>
+
+<script src="js/owner.js"></script>
 
 </body>
 </html>

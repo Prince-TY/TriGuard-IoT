@@ -269,3 +269,26 @@ select:focus {
     color: var(--muted);
     font-size: 12px;
 }
+.owner-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.owner-nav-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 18px;
+    border: 1px solid #555;
+    border-radius: 8px;
+    background: #252525;
+    color: white;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+.owner-nav-button:hover {
+    background: #383838;
+}
