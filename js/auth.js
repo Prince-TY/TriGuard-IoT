@@ -12,6 +12,7 @@ const FireGuard = {
     // =========================================
 
     getSession() {
+
         const data =
             sessionStorage.getItem(this.SESSION_KEY) ||
             localStorage.getItem(this.SESSION_KEY);
@@ -24,6 +25,7 @@ const FireGuard = {
     },
 
     saveSession(session, remember = false) {
+
         localStorage.removeItem(this.SESSION_KEY);
         sessionStorage.removeItem(this.SESSION_KEY);
 
@@ -38,11 +40,13 @@ const FireGuard = {
     },
 
     getDeviceId() {
+
         return localStorage.getItem(this.DEVICE_KEY)
             || "TRIGUARD-ESP32-01";
     },
 
     setDeviceId(id) {
+
         localStorage.setItem(this.DEVICE_KEY, id);
     },
 
@@ -51,15 +55,19 @@ const FireGuard = {
     // =========================================
 
     async readResponse(response) {
+
         let data;
 
         try {
             data = await response.json();
         } catch {
-            throw new Error("The server returned an invalid response.");
+            throw new Error(
+                "The server returned an invalid response."
+            );
         }
 
         if (!response.ok) {
+
             throw new Error(
                 data.error || "API request failed."
             );
@@ -72,49 +80,68 @@ const FireGuard = {
     // REQUEST ACCESS
     // =========================================
 
-   
-async requestAccess(fullName, projectId, password) {
+    async requestAccess(fullName, projectId, password) {
 
-    const response = await fetch(
-        this.API_URL + "/api/auth/request",
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            body: JSON.stringify({
-                fullName: fullName.trim(),
-                projectId: projectId.trim(),
-                password: password
-            })
+        if (
+            typeof fullName !== "string" ||
+            !fullName.trim()
+        ) {
+            throw new Error("Please enter your full name.");
         }
-    );
 
-    const data = await this.readResponse(response);
+        if (
+            typeof projectId !== "string" ||
+            !projectId.trim()
+        ) {
+            throw new Error("Please enter your Project ID.");
+        }
 
-    sessionStorage.removeItem(this.REQUEST_KEY);
+        if (
+            typeof password !== "string" ||
+            !password
+        ) {
+            throw new Error("Please enter your project password.");
+        }
 
-    if (
-        !data.request_id ||
-        typeof data.poll_secret !== "string" ||
-        !data.poll_secret
-    ) {
-        throw new Error(
-            "The server did not return a secure access request."
+        const response = await fetch(
+            this.API_URL + "/api/auth/request",
+            {
+                method: "POST",
+
+                headers: {
+                    "Content-Type": "application/json"
+                },
+
+                body: JSON.stringify({
+                    fullName: fullName.trim(),
+                    projectId: projectId.trim(),
+                    password: password
+                })
+            }
         );
-    }
 
-    sessionStorage.setItem(
-        this.REQUEST_KEY,
-        JSON.stringify({
-            request_id: data.request_id,
-            poll_secret: data.poll_secret
-        })
-    );
+        const data = await this.readResponse(response);
 
-    return data;
-},
+        if (
+            !data.request_id ||
+            typeof data.poll_secret !== "string" ||
+            !data.poll_secret
+        ) {
+            throw new Error(
+                "The server did not return a secure access request."
+            );
+        }
 
+        sessionStorage.setItem(
+            this.REQUEST_KEY,
+            JSON.stringify({
+                request_id: data.request_id,
+                poll_secret: data.poll_secret
+            })
+        );
+
+        return data;
+    },
 
     // =========================================
     // CHECK ACCESS REQUEST STATUS
@@ -128,14 +155,17 @@ async requestAccess(fullName, projectId, password) {
         let requestData;
 
         try {
+
             requestData = savedRequest
                 ? JSON.parse(savedRequest)
                 : null;
+
         } catch {
+
             requestData = null;
         }
 
-        // Check that this browser owns the request.
+        // Verify that this browser owns the request.
         if (
             requestData?.request_id !== requestId ||
             !requestData?.poll_secret
@@ -197,6 +227,7 @@ async requestAccess(fullName, projectId, password) {
             if (result.status === "approved") {
 
                 if (!result.token) {
+
                     throw new Error(
                         "Approval received, but no access token was returned."
                     );
@@ -209,7 +240,7 @@ async requestAccess(fullName, projectId, password) {
 
                 this.saveSession(session, remember);
 
-                // The temporary secret is no longer needed.
+                // Remove temporary request credentials.
                 sessionStorage.removeItem(
                     this.REQUEST_KEY
                 );
@@ -249,7 +280,6 @@ async requestAccess(fullName, projectId, password) {
             }
         }
 
-        // Clear the secret after the waiting period.
         sessionStorage.removeItem(
             this.REQUEST_KEY
         );
@@ -268,7 +298,9 @@ async requestAccess(fullName, projectId, password) {
         const session = this.getSession();
 
         if (!session?.access_token) {
+
             this.logout();
+
             throw new Error(
                 "Please request access again."
             );
@@ -290,6 +322,7 @@ async requestAccess(fullName, projectId, password) {
             deviceRoutes.includes(url.pathname) &&
             !url.searchParams.has("device_id")
         ) {
+
             url.searchParams.set(
                 "device_id",
                 this.getDeviceId()
@@ -302,7 +335,8 @@ async requestAccess(fullName, projectId, password) {
             "Authorization":
                 "Bearer " + session.access_token,
 
-            "X-Device-ID": this.getDeviceId(),
+            "X-Device-ID":
+                this.getDeviceId(),
 
             ...(options.headers || {})
         };
@@ -316,6 +350,7 @@ async requestAccess(fullName, projectId, password) {
         );
 
         if (response.status === 401) {
+
             this.logout();
 
             throw new Error(
@@ -405,6 +440,9 @@ const loginForm =
 
 if (loginForm) {
 
+    const fullName =
+        document.getElementById("fullName");
+
     const projectId =
         document.getElementById("projectId");
 
@@ -423,52 +461,6 @@ if (loginForm) {
     const togglePassword =
         document.getElementById("togglePassword");
 
-    // =========================================
-    // FULL NAME INPUT
-    // =========================================
-    const fullName = document.getElementById("fullName");
-   
-
-    // Create the input automatically if it does not exist.
-    if (!fullName && projectId) {
-
-        const nameGroup = document.createElement("div");
-
-        nameGroup.className =
-            projectId.parentElement?.className || "";
-
-        nameGroup.style.marginBottom = "15px";
-
-        const nameLabel = document.createElement("label");
-
-        nameLabel.htmlFor = "fullName";
-        nameLabel.textContent = "Full Name";
-
-        const nameInput = document.createElement("input");
-
-        nameInput.type = "text";
-        nameInput.id = "fullName";
-        nameInput.name = "fullName";
-        nameInput.placeholder = "Enter your full name";
-        nameInput.autocomplete = "name";
-        nameInput.required = true;
-
-        // Reuse the Project ID input styling.
-        nameInput.className = projectId.className;
-
-        nameGroup.appendChild(nameLabel);
-        nameGroup.appendChild(nameInput);
-
-        // Place Full Name before Project ID.
-        projectId.parentElement
-            ? loginForm.insertBefore(
-                nameGroup,
-                projectId.parentElement
-            )
-            : loginForm.prepend(nameGroup);
-
-        fullName = nameInput;
-    }
 
     // =========================================
     // PASSWORD VISIBILITY
@@ -494,6 +486,7 @@ if (loginForm) {
         );
     }
 
+
     // =========================================
     // SUBMIT ACCESS REQUEST
     // =========================================
@@ -513,8 +506,10 @@ if (loginForm) {
             const enteredPassword =
                 password?.value || "";
 
-            // Validate all required fields.
+
+            // Validate Full Name.
             if (!enteredName) {
+
                 FireGuard.showMessage(
                     loginMessage,
                     "Please enter your full name.",
@@ -522,10 +517,14 @@ if (loginForm) {
                 );
 
                 fullName?.focus();
+
                 return;
             }
 
+
+            // Validate Project ID.
             if (!enteredProjectId) {
+
                 FireGuard.showMessage(
                     loginMessage,
                     "Please enter your Project ID.",
@@ -533,10 +532,14 @@ if (loginForm) {
                 );
 
                 projectId?.focus();
+
                 return;
             }
 
+
+            // Validate Password.
             if (!enteredPassword) {
+
                 FireGuard.showMessage(
                     loginMessage,
                     "Please enter your project password.",
@@ -544,11 +547,18 @@ if (loginForm) {
                 );
 
                 password?.focus();
+
                 return;
             }
 
-            loginButton.disabled = true;
-            loginButton.textContent = "Submitting...";
+
+            if (loginButton) {
+
+                loginButton.disabled = true;
+
+                loginButton.textContent = "Submitting...";
+            }
+
 
             try {
 
@@ -558,12 +568,15 @@ if (loginForm) {
                     "info"
                 );
 
-                        const request =
-                        await FireGuard.requestAccess(
-                        fullName.value.trim(),
-                        projectId.value.trim(),
-                        password.value
-             );
+
+                // Send all three values to the Worker.
+                const request =
+                    await FireGuard.requestAccess(
+                        enteredName,
+                        enteredProjectId,
+                        enteredPassword
+                    );
+
 
                 if (!request.request_id) {
 
@@ -572,20 +585,28 @@ if (loginForm) {
                     );
                 }
 
+
                 FireGuard.showMessage(
                     loginMessage,
                     "Access request submitted. Waiting for owner approval...",
                     "info"
                 );
 
-                loginButton.textContent =
-                    "Waiting for approval...";
 
+                if (loginButton) {
+
+                    loginButton.textContent =
+                        "Waiting for approval...";
+                }
+
+
+                // Wait for the owner to approve.
                 await FireGuard.waitForApproval(
                     request.request_id,
                     remember?.checked || false,
                     loginMessage
                 );
+
 
                 FireGuard.showMessage(
                     loginMessage,
@@ -593,21 +614,27 @@ if (loginForm) {
                     "success"
                 );
 
+
                 window.location.href = "dashboard.html";
+
 
             } catch (error) {
 
                 FireGuard.showMessage(
                     loginMessage,
-                    error.message,
+                    error.message || "An unexpected error occurred.",
                     "error"
                 );
 
+
             } finally {
 
-                loginButton.disabled = false;
+                if (loginButton) {
 
-                loginButton.textContent = "Request Access";
+                    loginButton.disabled = false;
+
+                    loginButton.textContent = "Request Access";
+                }
             }
         }
     );
