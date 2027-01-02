@@ -1,11 +1,19 @@
 
 "use strict";
 
+// =====================================
+// TRIGUARD IoT - OWNER DASHBOARD
+// =====================================
+
 const API_URL =
     "https://triguard-iot.prinxedenmark74.workers.dev";
 
 const OWNER_TOKEN_KEY = "triguard_owner_token";
 const USER_SESSION_KEY = "fireguard_session";
+
+// =====================================
+// HTML ELEMENTS
+// =====================================
 
 const loginSection = document.getElementById("ownerLogin");
 const dashboardSection = document.getElementById("ownerDashboard");
@@ -29,6 +37,46 @@ const logoutButton = document.getElementById("logoutButton");
 
 const mainDashboardButton =
     document.getElementById("mainDashboardButton");
+
+
+// =====================================
+// INITIALIZATION CHECK
+// =====================================
+
+function checkElements() {
+
+    const requiredElements = {
+        loginSection,
+        dashboardSection,
+        loginForm,
+        loginMessage,
+        dashboardMessage,
+        requestsList,
+        requestCount,
+        approvedUsersList,
+        approvedCount,
+        loginButton,
+        refreshButton,
+        logoutButton,
+        mainDashboardButton
+    };
+
+    const missing = Object.entries(requiredElements)
+        .filter(([name, element]) => !element)
+        .map(([name]) => name);
+
+    if (missing.length > 0) {
+
+        console.error(
+            "Owner Dashboard HTML elements missing:",
+            missing
+        );
+
+        return false;
+    }
+
+    return true;
+}
 
 
 // =====================================
@@ -62,6 +110,26 @@ function showDashboard() {
 
 
 // =====================================
+// LOGOUT AND SESSION EXPIRATION
+// =====================================
+
+function logout(message = "Your owner session has ended.") {
+
+    localStorage.removeItem(OWNER_TOKEN_KEY);
+
+    sessionStorage.removeItem(USER_SESSION_KEY);
+
+    showLogin();
+
+    showMessage(
+        loginMessage,
+        message,
+        "info"
+    );
+}
+
+
+// =====================================
 // API REQUEST
 // =====================================
 
@@ -75,24 +143,30 @@ async function apiRequest(path, options = {}) {
     };
 
     if (token) {
+
         headers.Authorization = "Bearer " + token;
+
     }
 
     let response;
 
     try {
 
-        response = await fetch(API_URL + path, {
-            ...options,
-            headers,
-            cache: "no-store"
-        });
+        response = await fetch(
+            API_URL + path,
+            {
+                ...options,
+                headers,
+                cache: "no-store"
+            }
+        );
 
     } catch (error) {
 
         throw new Error(
             "Unable to connect to TriGuard server. Check your internet connection."
         );
+
     }
 
     let data;
@@ -106,6 +180,7 @@ async function apiRequest(path, options = {}) {
         throw new Error(
             "The server returned an invalid response."
         );
+
     }
 
     if (!response.ok) {
@@ -115,15 +190,16 @@ async function apiRequest(path, options = {}) {
             response.status === 403
         ) {
 
-            localStorage.removeItem(OWNER_TOKEN_KEY);
-            sessionStorage.removeItem(USER_SESSION_KEY);
+            logout(
+                "Your owner session has expired. Please sign in again."
+            );
 
-            showLogin();
         }
 
         throw new Error(
             data.error || "The request failed."
         );
+
     }
 
     return data;
@@ -134,104 +210,133 @@ async function apiRequest(path, options = {}) {
 // OWNER LOGIN
 // =====================================
 
-loginForm.addEventListener("submit", async function(event) {
+loginForm.addEventListener(
+    "submit",
+    async function(event) {
 
-    event.preventDefault();
+        event.preventDefault();
 
-    loginButton.disabled = true;
-    loginButton.textContent = "Signing in...";
+        loginButton.disabled = true;
+        loginButton.textContent = "Signing in...";
 
-    loginMessage.className = "message";
+        loginMessage.className = "message";
 
-    try {
+        try {
 
-        const ownerId =
-            document.getElementById("ownerId").value.trim();
+            const ownerId =
+                document.getElementById("ownerId").value.trim();
 
-        const password =
-            document.getElementById("ownerPassword").value;
+            const password =
+                document.getElementById("ownerPassword").value;
 
-        const data = await apiRequest(
-            "/api/owner/login",
-            {
-                method: "POST",
+            const data = await apiRequest(
+                "/api/owner/login",
+                {
+                    method: "POST",
 
-                body: JSON.stringify({
-                    ownerId,
-                    password
-                })
-            }
-        );
-
-        if (!data.success || !data.token) {
-            throw new Error(
-                "Owner authentication failed."
+                    body: JSON.stringify({
+                        ownerId,
+                        password
+                    })
+                }
             );
+
+            if (!data.success || !data.token) {
+
+                throw new Error(
+                    "Owner authentication failed."
+                );
+
+            }
+
+            localStorage.setItem(
+                OWNER_TOKEN_KEY,
+                data.token
+            );
+
+            document.getElementById(
+                "ownerPassword"
+            ).value = "";
+
+            showDashboard();
+
+            await refreshDashboard();
+
+        } catch (error) {
+
+            showMessage(
+                loginMessage,
+                error.message,
+                "error"
+            );
+
+        } finally {
+
+            loginButton.disabled = false;
+            loginButton.textContent = "Sign In";
+
         }
 
-        localStorage.setItem(
-            OWNER_TOKEN_KEY,
-            data.token
-        );
-
-        document.getElementById("ownerPassword").value = "";
-
-        showDashboard();
-
-        await refreshDashboard();
-
-    } catch (error) {
-
-        showMessage(
-            loginMessage,
-            error.message,
-            "error"
-        );
-
-    } finally {
-
-        loginButton.disabled = false;
-        loginButton.textContent = "Sign In";
-
     }
-
-});
+);
 
 
 // =====================================
-// REFRESH COMPLETE OWNER DASHBOARD
+// REFRESH COMPLETE DASHBOARD
 // =====================================
 
 async function refreshDashboard() {
+
+    if (!localStorage.getItem(OWNER_TOKEN_KEY)) {
+
+        logout("Please sign in to continue.");
+
+        return;
+
+    }
 
     refreshButton.disabled = true;
 
     try {
 
-        await Promise.all([
+        // Load both sections independently.
+        const results = await Promise.allSettled([
             loadRequests(),
             loadApprovedUsers()
         ]);
 
-        showMessage(
-            dashboardMessage,
-            "Owner dashboard updated successfully.",
-            "success"
+        const failed = results.some(
+            result => result.status === "rejected"
         );
 
-    } catch (error) {
+        if (failed) {
 
-        showMessage(
-            dashboardMessage,
-            error.message,
-            "error"
-        );
+            const errors = results
+                .filter(result => result.status === "rejected")
+                .map(result => result.reason.message);
+
+            showMessage(
+                dashboardMessage,
+                errors.join(" | "),
+                "error"
+            );
+
+        } else {
+
+            showMessage(
+                dashboardMessage,
+                "Owner dashboard updated successfully.",
+                "success"
+            );
+
+        }
 
     } finally {
 
         refreshButton.disabled = false;
 
     }
+
 }
 
 
@@ -250,6 +355,14 @@ async function loadRequests() {
         }
     );
 
+    if (!data.success) {
+
+        throw new Error(
+            data.error || "Could not load access requests."
+        );
+
+    }
+
     const requests = Array.isArray(data.requests)
         ? data.requests
         : [];
@@ -263,11 +376,14 @@ async function loadRequests() {
         const empty = document.createElement("div");
 
         empty.className = "empty";
-        empty.textContent = "No pending access requests.";
+
+        empty.textContent =
+            "No pending access requests.";
 
         requestsList.appendChild(empty);
 
         return;
+
     }
 
     requests.forEach(request => {
@@ -275,6 +391,19 @@ async function loadRequests() {
         const card = document.createElement("div");
 
         card.className = "request-card";
+
+        // REQUESTER NAME
+
+        const name = document.createElement("h3");
+
+        name.textContent =
+            request.full_name || "Unnamed requester";
+
+        name.style.color = "#22d3ee";
+
+        card.appendChild(name);
+
+        // DETAILS
 
         function addDetail(label, value) {
 
@@ -293,12 +422,8 @@ async function loadRequests() {
             );
 
             card.appendChild(paragraph);
-        }
 
-        addDetail(
-            "Requester Name",
-            request.full_name
-        );
+        }
 
         addDetail(
             "Request ID",
@@ -333,6 +458,8 @@ async function loadRequests() {
             request.user_agent
         );
 
+        // ACTION BUTTONS
+
         const actions = document.createElement("div");
 
         actions.className = "request-actions";
@@ -340,36 +467,36 @@ async function loadRequests() {
         const approveButton =
             document.createElement("button");
 
+        approveButton.type = "button";
         approveButton.className = "primary";
         approveButton.textContent = "Approve";
 
         const denyButton =
             document.createElement("button");
 
+        denyButton.type = "button";
         denyButton.className = "danger";
         denyButton.textContent = "Deny";
 
-        approveButton.addEventListener("click", () => {
-
-            reviewRequest(
+        approveButton.addEventListener(
+            "click",
+            () => reviewRequest(
                 request.id,
                 "approve",
                 approveButton,
                 denyButton
-            );
+            )
+        );
 
-        });
-
-        denyButton.addEventListener("click", () => {
-
-            reviewRequest(
+        denyButton.addEventListener(
+            "click",
+            () => reviewRequest(
                 request.id,
                 "deny",
                 approveButton,
                 denyButton
-            );
-
-        });
+            )
+        );
 
         actions.append(
             approveButton,
@@ -401,6 +528,14 @@ async function loadApprovedUsers() {
         }
     );
 
+    if (!data.success) {
+
+        throw new Error(
+            data.error || "Could not load approved users."
+        );
+
+    }
+
     const users = Array.isArray(data.users)
         ? data.users
         : [];
@@ -421,6 +556,7 @@ async function loadApprovedUsers() {
         approvedUsersList.appendChild(empty);
 
         return;
+
     }
 
     users.forEach(user => {
@@ -428,6 +564,8 @@ async function loadApprovedUsers() {
         const card = document.createElement("div");
 
         card.className = "request-card";
+
+        // USER NAME
 
         const name = document.createElement("h3");
 
@@ -437,6 +575,8 @@ async function loadApprovedUsers() {
         name.style.color = "#22d3ee";
 
         card.appendChild(name);
+
+        // USER DETAILS
 
         function addDetail(label, value) {
 
@@ -455,6 +595,7 @@ async function loadApprovedUsers() {
             );
 
             card.appendChild(paragraph);
+
         }
 
         addDetail(
@@ -491,6 +632,8 @@ async function loadApprovedUsers() {
                 : "--"
         );
 
+        // REMOVE BUTTON
+
         const actions = document.createElement("div");
 
         actions.className = "request-actions";
@@ -498,19 +641,18 @@ async function loadApprovedUsers() {
         const removeButton =
             document.createElement("button");
 
+        removeButton.type = "button";
         removeButton.className = "danger";
-
         removeButton.textContent = "Remove User";
 
-        removeButton.addEventListener("click", () => {
-
-            removeApprovedUser(
+        removeButton.addEventListener(
+            "click",
+            () => removeApprovedUser(
                 user.id,
                 user.full_name,
                 removeButton
-            );
-
-        });
+            )
+        );
 
         actions.appendChild(removeButton);
 
@@ -539,14 +681,13 @@ async function reviewRequest(
             ? "approve"
             : "deny";
 
-    if (!confirm(
+    const confirmed = confirm(
         "Are you sure you want to " +
         actionText +
         " this access request?"
-    )) {
+    );
 
-        return;
-    }
+    if (!confirmed) return;
 
     approveButton.disabled = true;
     denyButton.disabled = true;
@@ -606,9 +747,9 @@ async function removeApprovedUser(
 
     const confirmed = confirm(
         "Are you sure you want to remove " +
-        fullName +
+        (fullName || "this user") +
         " from TriGuard IoT?\n\n" +
-        "This will revoke their access immediately."
+        "This will revoke their access."
     );
 
     if (!confirmed) return;
@@ -665,7 +806,7 @@ refreshButton.addEventListener(
 
 
 // =====================================
-// OPEN MAIN MONITORING DASHBOARD
+// MAIN MONITORING DASHBOARD
 // =====================================
 
 mainDashboardButton.addEventListener(
@@ -677,15 +818,10 @@ mainDashboardButton.addEventListener(
 
         if (!ownerToken) {
 
-            showMessage(
-                dashboardMessage,
-                "Please sign in as the owner first.",
-                "error"
-            );
-
-            showLogin();
+            logout("Please sign in as the owner first.");
 
             return;
+
         }
 
         sessionStorage.setItem(
@@ -703,23 +839,15 @@ mainDashboardButton.addEventListener(
 
 
 // =====================================
-// LOGOUT
+// LOGOUT BUTTON
 // =====================================
 
 logoutButton.addEventListener(
     "click",
     function() {
 
-        localStorage.removeItem(OWNER_TOKEN_KEY);
-
-        sessionStorage.removeItem(USER_SESSION_KEY);
-
-        showLogin();
-
-        showMessage(
-            loginMessage,
-            "You have logged out successfully.",
-            "success"
+        logout(
+            "You have logged out successfully."
         );
 
     }
@@ -727,10 +855,12 @@ logoutButton.addEventListener(
 
 
 // =====================================
-// RESTORE OWNER SESSION
+// INITIALIZE OWNER DASHBOARD
 // =====================================
 
 async function initializeOwnerDashboard() {
+
+    if (!checkElements()) return;
 
     const token =
         localStorage.getItem(OWNER_TOKEN_KEY);
@@ -740,6 +870,7 @@ async function initializeOwnerDashboard() {
         showLogin();
 
         return;
+
     }
 
     showDashboard();
