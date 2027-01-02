@@ -82,25 +82,38 @@ const FireGuard = {
 
     async requestAccess(fullName, projectId, password) {
 
-        if (
-            typeof fullName !== "string" ||
-            !fullName.trim()
-        ) {
-            throw new Error("Please enter your full name.");
-        }
+        const cleanName =
+            typeof fullName === "string"
+                ? fullName.trim()
+                : "";
+
+        const cleanProjectId =
+            typeof projectId === "string"
+                ? projectId.trim()
+                : "";
 
         if (
-            typeof projectId !== "string" ||
-            !projectId.trim()
+            cleanName.length < 2 ||
+            cleanName.length > 100
         ) {
-            throw new Error("Please enter your Project ID.");
+            throw new Error(
+                "Please enter your full name (2–100 characters)."
+            );
+        }
+
+        if (!cleanProjectId) {
+            throw new Error(
+                "Please enter your Project ID."
+            );
         }
 
         if (
             typeof password !== "string" ||
             !password
         ) {
-            throw new Error("Please enter your project password.");
+            throw new Error(
+                "Please enter your project password."
+            );
         }
 
         const response = await fetch(
@@ -113,8 +126,8 @@ const FireGuard = {
                 },
 
                 body: JSON.stringify({
-                    fullName: fullName.trim(),
-                    projectId: projectId.trim(),
+                    fullName: cleanName,
+                    projectId: cleanProjectId,
                     password: password
                 })
             }
@@ -165,7 +178,6 @@ const FireGuard = {
             requestData = null;
         }
 
-        // Verify that this browser owns the request.
         if (
             requestData?.request_id !== requestId ||
             !requestData?.poll_secret
@@ -227,7 +239,6 @@ const FireGuard = {
             if (result.status === "approved") {
 
                 if (!result.token) {
-
                     throw new Error(
                         "Approval received, but no access token was returned."
                     );
@@ -240,7 +251,6 @@ const FireGuard = {
 
                 this.saveSession(session, remember);
 
-                // Remove temporary request credentials.
                 sessionStorage.removeItem(
                     this.REQUEST_KEY
                 );
@@ -311,7 +321,6 @@ const FireGuard = {
             this.API_URL.replace(/\/$/, "") + "/"
         );
 
-        // Add device ID to device-specific routes.
         const deviceRoutes = [
             "/api/dashboard",
             "/api/history",
@@ -322,7 +331,6 @@ const FireGuard = {
             deviceRoutes.includes(url.pathname) &&
             !url.searchParams.has("device_id")
         ) {
-
             url.searchParams.set(
                 "device_id",
                 this.getDeviceId()
@@ -368,9 +376,7 @@ const FireGuard = {
     logout() {
 
         localStorage.removeItem(this.SESSION_KEY);
-
         sessionStorage.removeItem(this.SESSION_KEY);
-
         sessionStorage.removeItem(this.REQUEST_KEY);
 
         window.location.replace("index.html");
@@ -409,7 +415,6 @@ const FireGuard = {
         if (!element) return;
 
         element.textContent = message;
-
         element.className = "message " + type;
     }
 };
@@ -440,6 +445,7 @@ const loginForm =
 
 if (loginForm) {
 
+    // Read the existing HTML inputs.
     const fullName =
         document.getElementById("fullName");
 
@@ -497,6 +503,7 @@ if (loginForm) {
 
             event.preventDefault();
 
+            // Get and validate the form values.
             const enteredName =
                 fullName?.value.trim() || "";
 
@@ -507,12 +514,14 @@ if (loginForm) {
                 password?.value || "";
 
 
-            // Validate Full Name.
-            if (!enteredName) {
+            if (
+                enteredName.length < 2 ||
+                enteredName.length > 100
+            ) {
 
                 FireGuard.showMessage(
                     loginMessage,
-                    "Please enter your full name.",
+                    "Please enter your full name (2–100 characters).",
                     "error"
                 );
 
@@ -522,7 +531,6 @@ if (loginForm) {
             }
 
 
-            // Validate Project ID.
             if (!enteredProjectId) {
 
                 FireGuard.showMessage(
@@ -537,7 +545,6 @@ if (loginForm) {
             }
 
 
-            // Validate Password.
             if (!enteredPassword) {
 
                 FireGuard.showMessage(
@@ -553,9 +560,7 @@ if (loginForm) {
 
 
             if (loginButton) {
-
                 loginButton.disabled = true;
-
                 loginButton.textContent = "Submitting...";
             }
 
@@ -569,21 +574,13 @@ if (loginForm) {
                 );
 
 
-                // Send all three values to the Worker.
+                // Submit the three validated values.
                 const request =
                     await FireGuard.requestAccess(
                         enteredName,
                         enteredProjectId,
                         enteredPassword
                     );
-
-
-                if (!request.request_id) {
-
-                    throw new Error(
-                        "The server did not return an access request ID."
-                    );
-                }
 
 
                 FireGuard.showMessage(
@@ -594,13 +591,11 @@ if (loginForm) {
 
 
                 if (loginButton) {
-
                     loginButton.textContent =
                         "Waiting for approval...";
                 }
 
 
-                // Wait for the owner to approve.
                 await FireGuard.waitForApproval(
                     request.request_id,
                     remember?.checked || false,
@@ -630,9 +625,7 @@ if (loginForm) {
             } finally {
 
                 if (loginButton) {
-
                     loginButton.disabled = false;
-
                     loginButton.textContent = "Request Access";
                 }
             }
@@ -651,7 +644,6 @@ function updateClock() {
         document.getElementById("currentTime");
 
     if (clock) {
-
         clock.textContent =
             new Date().toLocaleTimeString();
     }
