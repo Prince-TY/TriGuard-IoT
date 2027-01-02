@@ -1,11 +1,16 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>FireGuard | Dashboard</title>
+    <title>TriGuard IoT | Dashboard</title>
 
+    <!-- Browser favicon -->
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+
+    <!-- CSS -->
     <link rel="stylesheet" href="css/style.css">
     <link rel="stylesheet" href="css/dashboard.css">
     <link rel="stylesheet" href="css/responsive.css">
@@ -18,12 +23,22 @@
         <aside class="sidebar">
 
             <div class="sidebar-brand">
-             Tri<span>Guard</span>
+
+                <!-- Small TriGuard Icon -->
+                <img
+                    src="assets/TriGuard-IoT-Favicon.png"
+                    alt="TriGuard IoT"
+                    style="width:38px; height:38px; object-fit:contain; vertical-align:middle; margin-right:8px;"
+                >
+
+                Tri<span>Guard</span>
+
             </div>
 
             <div class="menu-title">MONITORING</div>
 
             <nav>
+
                 <a href="dashboard.html" class="active">
                     <span>▦</span> Dashboard
                 </a>
@@ -43,13 +58,18 @@
                 <a href="settings.html">
                     <span>⚙</span> Settings
                 </a>
+
             </nav>
 
             <div class="sidebar-bottom">
-                <button class="logout-button"
-                        onclick="FireGuard.logout()">
+
+                <button
+                    class="logout-button"
+                    onclick="FireGuard.logout()"
+                >
                     Logout
-                </button>   
+                </button>
+
             </div>
 
         </aside>
@@ -59,7 +79,10 @@
             <header class="topbar">
 
                 <div>
-                    <p class="eyebrow">FIRE, TEMPERATURE & GAS PROTECTION</p>
+                    <p class="eyebrow">
+                        FIRE, TEMPERATURE & GAS PROTECTION
+                    </p>
+
                     <h1>System Dashboard</h1>
                 </div>
 
@@ -71,8 +94,10 @@
 
                     <span id="currentTime">--:--:--</span>
 
-                    <button class="logout-button mobile-logout"
-                            onclick="TriGuard.logout()">
+                    <button
+                        class="logout-button mobile-logout"
+                        onclick="FireGuard.logout()"
+                    >
                         Logout
                     </button>
 
@@ -80,21 +105,26 @@
 
             </header>
 
-            <div class="status-banner safe"
-                 id="systemBanner">
+            <div
+                class="status-banner safe"
+                id="systemBanner"
+            >
 
                 <div>
                     <span id="systemIcon">●</span>
+
                     <strong id="systemStatus">
                         Waiting for device data
                     </strong>
                 </div>
 
                 <small id="deviceStatus">
-                    Connecting to FireGuard API...
+                    Connecting to TriGuard API...
                 </small>
 
             </div>
+
+            <!-- SENSOR CARDS -->
 
             <section class="sensor-grid">
 
@@ -111,6 +141,7 @@
                     </div>
 
                     <p>DHT11 sensor</p>
+
                 </article>
 
                 <article class="sensor-card humidity-card">
@@ -126,6 +157,7 @@
                     </div>
 
                     <p>DHT11 sensor</p>
+
                 </article>
 
                 <article class="sensor-card gas-card">
@@ -141,6 +173,7 @@
                     </div>
 
                     <p id="gasStatus">No data</p>
+
                 </article>
 
                 <article class="sensor-card flame-card">
@@ -150,15 +183,20 @@
                         <span>🔥</span>
                     </div>
 
-                    <div class="sensor-value flame-value"
-                         id="flameStatus">
+                    <div
+                        class="sensor-value flame-value"
+                        id="flameStatus"
+                    >
                         UNKNOWN
                     </div>
 
                     <p>Digital flame detection</p>
+
                 </article>
 
             </section>
+
+            <!-- DASHBOARD PANELS -->
 
             <section class="dashboard-grid">
 
@@ -221,8 +259,10 @@
 
                     </div>
 
-                    <a href="../controls.html"
-                       class="secondary-button">
+                    <a
+                        href="controls.html"
+                        class="secondary-button"
+                    >
                         Open Hardware Controls
                     </a>
 
@@ -230,18 +270,26 @@
 
             </section>
 
+            <!-- LATEST ACTIVITY -->
+
             <section class="panel latest-panel">
 
                 <div class="panel-header">
+
                     <h2>Latest Activity</h2>
 
-                    <a href="history.html">View full history →</a>
+                    <a href="history.html">
+                        View full history →
+                    </a>
+
                 </div>
 
                 <div id="recentReadings">
+
                     <p class="empty-state">
                         Waiting for sensor readings...
                     </p>
+
                 </div>
 
             </section>
@@ -254,8 +302,9 @@
 
     </div>
 
+    <!-- JAVASCRIPT -->
     <script src="js/auth.js"></script>
     <script src="js/dashboard.js"></script>
 
 </body>
-</html> 
+</html>
