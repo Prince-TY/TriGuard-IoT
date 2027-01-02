@@ -524,6 +524,7 @@ async function supabase(path, options = {}, env) {
 // ACCESS REQUEST - CREATE
 // ========================================================
 
+
 async function createAccessRequest(request, env) {
   if (!env.PROJECT_ID || !env.PROJECT_PASSWORD) {
     throw new HTTPError(
@@ -534,9 +535,20 @@ async function createAccessRequest(request, env) {
 
   const body = await readBody(request);
 
+  const fullName = String(body.fullName || "").trim();
+  const projectId = String(body.projectId || "");
+  const password = String(body.password || "");
+
+  if (fullName.length < 2 || fullName.length > 100) {
+    throw new HTTPError(
+      "Please enter your full name (2–100 characters).",
+      400
+    );
+  }
+
   if (
-    !constantTimeEqual(body.projectId, env.PROJECT_ID) ||
-    !constantTimeEqual(body.password, env.PROJECT_PASSWORD)
+    !constantTimeEqual(projectId, env.PROJECT_ID) ||
+    !constantTimeEqual(password, env.PROJECT_PASSWORD)
   ) {
     throw new HTTPError(
       "Invalid Project ID or Password.",
@@ -558,13 +570,14 @@ async function createAccessRequest(request, env) {
     request.headers.get("CF-Connecting-IP") || "Unavailable";
 
   const rows = await supabase(
-    "access_requests?select=id,status,requested_at,expires_at",
+    "access_requests?select=id,status,requested_at,expires_at,full_name",
     {
       method: "POST",
       headers: {
         "Prefer": "return=representation"
       },
       body: JSON.stringify({
+        full_name: fullName,
         status: "pending",
         user_agent: userAgent,
         poll_secret_hash: pollSecretHash
@@ -598,6 +611,7 @@ async function createAccessRequest(request, env) {
     email_notification_sent: emailSent
   };
 }
+
 
 
 // ========================================================
@@ -727,12 +741,13 @@ async function ownerLogin(request, env) {
 // OWNER - VIEW PENDING REQUESTS
 // ========================================================
 
+
 async function getPendingRequests(env) {
   const rows = await supabase(
     "access_requests?status=eq.pending" +
       "&expires_at=gt." +
       encodeURIComponent(new Date().toISOString()) +
-      "&select=id,status,user_agent,requested_at,expires_at" +
+      "&select=id,full_name,status,user_agent,requested_at,expires_at" +
       "&order=requested_at.desc",
     { method: "GET" },
     env
@@ -743,7 +758,6 @@ async function getPendingRequests(env) {
     requests: rows || []
   };
 }
-
 
 // ========================================================
 // OWNER - APPROVE OR DENY REQUEST
@@ -855,6 +869,7 @@ async function sendOwnerNotification(
       <h2>TriGuard IoT - New Access Request</h2>
       <p>A user has requested access to your monitoring dashboard.</p>
       <p><strong>Request ID:</strong> ${escapeHtml(item.id)}</p>
+      <p><strong>Requester Name:</strong> ${escapeHtml(item.full_name || "Not provided")}</p>
       <p><strong>Request time:</strong> ${escapeHtml(item.requested_at)}</p>
       <p><strong>IP address:</strong> ${escapeHtml(ip)}</p>
       <p><strong>Browser:</strong> ${escapeHtml(userAgent)}</p>
