@@ -538,7 +538,7 @@ async function createAccessRequest(request, env) {
   const fullName = String(body.fullName || "").trim();
   const projectId = String(body.projectId || "");
   const password = String(body.password || "");
-
+console.log("Received full name:", JSON.stringify(body.fullName));
   if (fullName.length < 2 || fullName.length > 100) {
     throw new HTTPError(
       "Please enter your full name (2–100 characters).",
