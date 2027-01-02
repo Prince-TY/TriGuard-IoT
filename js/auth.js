@@ -72,52 +72,49 @@ const FireGuard = {
     // REQUEST ACCESS
     // =========================================
 
-    async requestAccess(fullName, projectId, password) {
+   
+async requestAccess(fullName, projectId, password) {
 
-        const response = await fetch(
-            this.API_URL + "/api/auth/request",
-            {
-                method: "POST",
-
-                headers: {
-                    "Content-Type": "application/json"
-                },
-
-                body: JSON.stringify({
-                    fullName: fullName,
-                    projectId: projectId,
-                    password: password
-                })
-            }
-        );
-
-        const data = await this.readResponse(response);
-
-        // Remove any previous temporary request.
-        sessionStorage.removeItem(this.REQUEST_KEY);
-
-        // Verify the Worker returned a request ID and secret.
-        if (
-            !data.request_id ||
-            typeof data.poll_secret !== "string" ||
-            !data.poll_secret
-        ) {
-            throw new Error(
-                "The server did not return a secure access request."
-            );
-        }
-
-        // Store the secret only in the current browser tab.
-        sessionStorage.setItem(
-            this.REQUEST_KEY,
-            JSON.stringify({
-                request_id: data.request_id,
-                poll_secret: data.poll_secret
+    const response = await fetch(
+        this.API_URL + "/api/auth/request",
+        {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                fullName: fullName.trim(),
+                projectId: projectId.trim(),
+                password: password
             })
-        );
+        }
+    );
 
-        return data;
-    },
+    const data = await this.readResponse(response);
+
+    sessionStorage.removeItem(this.REQUEST_KEY);
+
+    if (
+        !data.request_id ||
+        typeof data.poll_secret !== "string" ||
+        !data.poll_secret
+    ) {
+        throw new Error(
+            "The server did not return a secure access request."
+        );
+    }
+
+    sessionStorage.setItem(
+        this.REQUEST_KEY,
+        JSON.stringify({
+            request_id: data.request_id,
+            poll_secret: data.poll_secret
+        })
+    );
+
+    return data;
+},
+
 
     // =========================================
     // CHECK ACCESS REQUEST STATUS
@@ -429,9 +426,8 @@ if (loginForm) {
     // =========================================
     // FULL NAME INPUT
     // =========================================
-
-    let fullName =
-        document.getElementById("fullName");
+    const fullName = document.getElementById("fullName");
+   
 
     // Create the input automatically if it does not exist.
     if (!fullName && projectId) {
@@ -562,12 +558,12 @@ if (loginForm) {
                     "info"
                 );
 
-                const request =
-                    await FireGuard.requestAccess(
-                        enteredName,
-                        enteredProjectId,
-                        enteredPassword
-                    );
+                        const request =
+                        await FireGuard.requestAccess(
+                        fullName.value.trim(),
+                        projectId.value.trim(),
+                        password.value
+             );
 
                 if (!request.request_id) {
 
