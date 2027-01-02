@@ -1,3 +1,4 @@
+
 "use strict";
 
 const API_URL =
@@ -16,9 +17,16 @@ const dashboardMessage = document.getElementById("dashboardMessage");
 const requestsList = document.getElementById("requestsList");
 const requestCount = document.getElementById("requestCount");
 
+const approvedUsersList =
+    document.getElementById("approvedUsersList");
+
+const approvedCount =
+    document.getElementById("approvedCount");
+
 const loginButton = document.getElementById("ownerLoginButton");
 const refreshButton = document.getElementById("refreshButton");
 const logoutButton = document.getElementById("logoutButton");
+
 const mainDashboardButton =
     document.getElementById("mainDashboardButton");
 
@@ -28,6 +36,7 @@ const mainDashboardButton =
 // =====================================
 
 function showMessage(element, message, type) {
+
     if (!element) return;
 
     element.textContent = message;
@@ -40,11 +49,13 @@ function showMessage(element, message, type) {
 // =====================================
 
 function showLogin() {
+
     loginSection.hidden = false;
     dashboardSection.hidden = true;
 }
 
 function showDashboard() {
+
     loginSection.hidden = true;
     dashboardSection.hidden = false;
 }
@@ -70,12 +81,15 @@ async function apiRequest(path, options = {}) {
     let response;
 
     try {
+
         response = await fetch(API_URL + path, {
             ...options,
             headers,
             cache: "no-store"
         });
+
     } catch (error) {
+
         throw new Error(
             "Unable to connect to TriGuard server. Check your internet connection."
         );
@@ -84,20 +98,32 @@ async function apiRequest(path, options = {}) {
     let data;
 
     try {
+
         data = await response.json();
+
     } catch {
-        throw new Error("The server returned an invalid response.");
+
+        throw new Error(
+            "The server returned an invalid response."
+        );
     }
 
     if (!response.ok) {
 
-        if (response.status === 401 || response.status === 403) {
+        if (
+            response.status === 401 ||
+            response.status === 403
+        ) {
+
             localStorage.removeItem(OWNER_TOKEN_KEY);
             sessionStorage.removeItem(USER_SESSION_KEY);
+
             showLogin();
         }
 
-        throw new Error(data.error || "The request failed.");
+        throw new Error(
+            data.error || "The request failed."
+        );
     }
 
     return data;
@@ -129,6 +155,7 @@ loginForm.addEventListener("submit", async function(event) {
             "/api/owner/login",
             {
                 method: "POST",
+
                 body: JSON.stringify({
                     ownerId,
                     password
@@ -137,20 +164,29 @@ loginForm.addEventListener("submit", async function(event) {
         );
 
         if (!data.success || !data.token) {
-            throw new Error("Owner authentication failed.");
+            throw new Error(
+                "Owner authentication failed."
+            );
         }
 
-        localStorage.setItem(OWNER_TOKEN_KEY, data.token);
+        localStorage.setItem(
+            OWNER_TOKEN_KEY,
+            data.token
+        );
 
         document.getElementById("ownerPassword").value = "";
 
         showDashboard();
 
-        await loadRequests();
+        await refreshDashboard();
 
     } catch (error) {
 
-        showMessage(loginMessage, error.message, "error");
+        showMessage(
+            loginMessage,
+            error.message,
+            "error"
+        );
 
     } finally {
 
@@ -163,126 +199,27 @@ loginForm.addEventListener("submit", async function(event) {
 
 
 // =====================================
-// LOAD PENDING REQUESTS
+// REFRESH COMPLETE OWNER DASHBOARD
 // =====================================
 
-async function loadRequests() {
+async function refreshDashboard() {
 
     refreshButton.disabled = true;
 
-    requestsList.textContent = "Loading requests...";
-
     try {
 
-        const data = await apiRequest(
-            "/api/owner/requests",
-            { method: "GET" }
-        );
-
-        const requests = Array.isArray(data.requests)
-            ? data.requests
-            : [];
-
-        requestCount.textContent = requests.length;
-
-        requestsList.replaceChildren();
-
-        if (requests.length === 0) {
-
-            const empty = document.createElement("div");
-            empty.className = "empty";
-            empty.textContent = "No pending access requests.";
-
-            requestsList.appendChild(empty);
-
-            showMessage(
-                dashboardMessage,
-                "Your dashboard is up to date.",
-                "success"
-            );
-
-            return;
-        }
-
-        requests.forEach(request => {
-
-            const card = document.createElement("div");
-            card.className = "request-card";
-
-            function addDetail(label, value) {
-                const paragraph = document.createElement("p");
-                const strong = document.createElement("strong");
-
-                strong.textContent = label + ": ";
-                paragraph.appendChild(strong);
-
-                paragraph.appendChild(
-                    document.createTextNode(value || "--")
-                );
-
-                card.appendChild(paragraph);
-            }
-
-            addDetail("Request ID", request.id);
-            addDetail("Status", request.status);
-            addDetail(
-                "Requested",
-                request.requested_at
-                    ? new Date(request.requested_at).toLocaleString()
-                    : "--"
-            );
-            addDetail(
-                "Expires",
-                request.expires_at
-                    ? new Date(request.expires_at).toLocaleString()
-                    : "--"
-            );
-            addDetail("Browser", request.user_agent);
-
-            const actions = document.createElement("div");
-            actions.className = "request-actions";
-
-            const approveButton = document.createElement("button");
-            approveButton.className = "primary";
-            approveButton.textContent = "Approve";
-
-            const denyButton = document.createElement("button");
-            denyButton.className = "danger";
-            denyButton.textContent = "Deny";
-
-            approveButton.addEventListener("click", () => {
-                reviewRequest(
-                    request.id,
-                    "approve",
-                    approveButton,
-                    denyButton
-                );
-            });
-
-            denyButton.addEventListener("click", () => {
-                reviewRequest(
-                    request.id,
-                    "deny",
-                    approveButton,
-                    denyButton
-                );
-            });
-
-            actions.append(approveButton, denyButton);
-            card.appendChild(actions);
-            requestsList.appendChild(card);
-
-        });
+        await Promise.all([
+            loadRequests(),
+            loadApprovedUsers()
+        ]);
 
         showMessage(
             dashboardMessage,
-            requests.length + " pending request(s) found.",
-            "info"
+            "Owner dashboard updated successfully.",
+            "success"
         );
 
     } catch (error) {
-
-        requestsList.textContent = "Unable to load access requests.";
 
         showMessage(
             dashboardMessage,
@@ -295,12 +232,299 @@ async function loadRequests() {
         refreshButton.disabled = false;
 
     }
+}
+
+
+// =====================================
+// LOAD PENDING REQUESTS
+// =====================================
+
+async function loadRequests() {
+
+    requestsList.textContent = "Loading requests...";
+
+    const data = await apiRequest(
+        "/api/owner/requests",
+        {
+            method: "GET"
+        }
+    );
+
+    const requests = Array.isArray(data.requests)
+        ? data.requests
+        : [];
+
+    requestCount.textContent = requests.length;
+
+    requestsList.replaceChildren();
+
+    if (requests.length === 0) {
+
+        const empty = document.createElement("div");
+
+        empty.className = "empty";
+        empty.textContent = "No pending access requests.";
+
+        requestsList.appendChild(empty);
+
+        return;
+    }
+
+    requests.forEach(request => {
+
+        const card = document.createElement("div");
+
+        card.className = "request-card";
+
+        function addDetail(label, value) {
+
+            const paragraph = document.createElement("p");
+
+            const strong = document.createElement("strong");
+
+            strong.textContent = label + ": ";
+
+            paragraph.appendChild(strong);
+
+            paragraph.appendChild(
+                document.createTextNode(
+                    value || "--"
+                )
+            );
+
+            card.appendChild(paragraph);
+        }
+
+        addDetail(
+            "Requester Name",
+            request.full_name
+        );
+
+        addDetail(
+            "Request ID",
+            request.id
+        );
+
+        addDetail(
+            "Status",
+            request.status
+        );
+
+        addDetail(
+            "Requested",
+            request.requested_at
+                ? new Date(
+                    request.requested_at
+                ).toLocaleString()
+                : "--"
+        );
+
+        addDetail(
+            "Expires",
+            request.expires_at
+                ? new Date(
+                    request.expires_at
+                ).toLocaleString()
+                : "--"
+        );
+
+        addDetail(
+            "Browser",
+            request.user_agent
+        );
+
+        const actions = document.createElement("div");
+
+        actions.className = "request-actions";
+
+        const approveButton =
+            document.createElement("button");
+
+        approveButton.className = "primary";
+        approveButton.textContent = "Approve";
+
+        const denyButton =
+            document.createElement("button");
+
+        denyButton.className = "danger";
+        denyButton.textContent = "Deny";
+
+        approveButton.addEventListener("click", () => {
+
+            reviewRequest(
+                request.id,
+                "approve",
+                approveButton,
+                denyButton
+            );
+
+        });
+
+        denyButton.addEventListener("click", () => {
+
+            reviewRequest(
+                request.id,
+                "deny",
+                approveButton,
+                denyButton
+            );
+
+        });
+
+        actions.append(
+            approveButton,
+            denyButton
+        );
+
+        card.appendChild(actions);
+
+        requestsList.appendChild(card);
+
+    });
 
 }
 
 
 // =====================================
-// APPROVE OR DENY
+// LOAD APPROVED USERS
+// =====================================
+
+async function loadApprovedUsers() {
+
+    approvedUsersList.textContent =
+        "Loading approved users...";
+
+    const data = await apiRequest(
+        "/api/owner/users",
+        {
+            method: "GET"
+        }
+    );
+
+    const users = Array.isArray(data.users)
+        ? data.users
+        : [];
+
+    approvedCount.textContent = users.length;
+
+    approvedUsersList.replaceChildren();
+
+    if (users.length === 0) {
+
+        const empty = document.createElement("div");
+
+        empty.className = "empty";
+
+        empty.textContent =
+            "No approved users found.";
+
+        approvedUsersList.appendChild(empty);
+
+        return;
+    }
+
+    users.forEach(user => {
+
+        const card = document.createElement("div");
+
+        card.className = "request-card";
+
+        const name = document.createElement("h3");
+
+        name.textContent =
+            user.full_name || "Unnamed user";
+
+        name.style.color = "#22d3ee";
+
+        card.appendChild(name);
+
+        function addDetail(label, value) {
+
+            const paragraph = document.createElement("p");
+
+            const strong = document.createElement("strong");
+
+            strong.textContent = label + ": ";
+
+            paragraph.appendChild(strong);
+
+            paragraph.appendChild(
+                document.createTextNode(
+                    value || "--"
+                )
+            );
+
+            card.appendChild(paragraph);
+        }
+
+        addDetail(
+            "Request ID",
+            user.id
+        );
+
+        addDetail(
+            "Approved On",
+            user.reviewed_at
+                ? new Date(
+                    user.reviewed_at
+                ).toLocaleString()
+                : "--"
+        );
+
+        const expiryTime = user.expires_at
+            ? new Date(user.expires_at)
+            : null;
+
+        const isExpired =
+            !expiryTime ||
+            expiryTime.getTime() <= Date.now();
+
+        addDetail(
+            "Access Status",
+            isExpired ? "Expired" : "Active"
+        );
+
+        addDetail(
+            "Access Expires",
+            expiryTime
+                ? expiryTime.toLocaleString()
+                : "--"
+        );
+
+        const actions = document.createElement("div");
+
+        actions.className = "request-actions";
+
+        const removeButton =
+            document.createElement("button");
+
+        removeButton.className = "danger";
+
+        removeButton.textContent = "Remove User";
+
+        removeButton.addEventListener("click", () => {
+
+            removeApprovedUser(
+                user.id,
+                user.full_name,
+                removeButton
+            );
+
+        });
+
+        actions.appendChild(removeButton);
+
+        card.appendChild(actions);
+
+        approvedUsersList.appendChild(card);
+
+    });
+
+}
+
+
+// =====================================
+// APPROVE OR DENY REQUEST
 // =====================================
 
 async function reviewRequest(
@@ -311,13 +535,16 @@ async function reviewRequest(
 ) {
 
     const actionText =
-        action === "approve" ? "approve" : "deny";
+        action === "approve"
+            ? "approve"
+            : "deny";
 
     if (!confirm(
         "Are you sure you want to " +
         actionText +
         " this access request?"
     )) {
+
         return;
     }
 
@@ -326,14 +553,16 @@ async function reviewRequest(
 
     try {
 
-        const endpoint = action === "approve"
-            ? "/api/owner/requests/approve"
-            : "/api/owner/requests/deny";
+        const endpoint =
+            action === "approve"
+                ? "/api/owner/requests/approve"
+                : "/api/owner/requests/deny";
 
         const data = await apiRequest(
             endpoint,
             {
                 method: "POST",
+
                 body: JSON.stringify({
                     request_id: requestId
                 })
@@ -342,11 +571,12 @@ async function reviewRequest(
 
         showMessage(
             dashboardMessage,
-            data.message || ("Access request " + actionText + "d."),
+            data.message ||
+                ("Access request " + actionText + "d."),
             "success"
         );
 
-        await loadRequests();
+        await refreshDashboard();
 
     } catch (error) {
 
@@ -365,63 +595,135 @@ async function reviewRequest(
 
 
 // =====================================
-// REFRESH
+// REMOVE APPROVED USER
 // =====================================
 
-refreshButton.addEventListener("click", loadRequests);
+async function removeApprovedUser(
+    requestId,
+    fullName,
+    removeButton
+) {
+
+    const confirmed = confirm(
+        "Are you sure you want to remove " +
+        fullName +
+        " from TriGuard IoT?\n\n" +
+        "This will revoke their access immediately."
+    );
+
+    if (!confirmed) return;
+
+    removeButton.disabled = true;
+    removeButton.textContent = "Removing...";
+
+    try {
+
+        const data = await apiRequest(
+            "/api/owner/users/remove",
+            {
+                method: "POST",
+
+                body: JSON.stringify({
+                    request_id: requestId
+                })
+            }
+        );
+
+        showMessage(
+            dashboardMessage,
+            data.message ||
+                "User removed successfully.",
+            "success"
+        );
+
+        await refreshDashboard();
+
+    } catch (error) {
+
+        showMessage(
+            dashboardMessage,
+            error.message,
+            "error"
+        );
+
+        removeButton.disabled = false;
+        removeButton.textContent = "Remove User";
+
+    }
+
+}
+
+
+// =====================================
+// REFRESH BUTTON
+// =====================================
+
+refreshButton.addEventListener(
+    "click",
+    refreshDashboard
+);
 
 
 // =====================================
 // OPEN MAIN MONITORING DASHBOARD
 // =====================================
 
-mainDashboardButton.addEventListener("click", function() {
+mainDashboardButton.addEventListener(
+    "click",
+    function() {
 
-    const ownerToken = localStorage.getItem(OWNER_TOKEN_KEY);
+        const ownerToken =
+            localStorage.getItem(OWNER_TOKEN_KEY);
 
-    if (!ownerToken) {
-        showMessage(
-            dashboardMessage,
-            "Please sign in as the owner first.",
-            "error"
+        if (!ownerToken) {
+
+            showMessage(
+                dashboardMessage,
+                "Please sign in as the owner first.",
+                "error"
+            );
+
+            showLogin();
+
+            return;
+        }
+
+        sessionStorage.setItem(
+            USER_SESSION_KEY,
+            JSON.stringify({
+                access_token: ownerToken,
+                expires_in: 28800
+            })
         );
-        showLogin();
-        return;
+
+        window.location.href = "dashboard.html";
+
     }
-
-    // The existing dashboard auth.js reads this session key.
-    // The Worker will verify that the token belongs to an owner.
-    sessionStorage.setItem(
-        USER_SESSION_KEY,
-        JSON.stringify({
-            access_token: ownerToken,
-            expires_in: 28800
-        })
-    );
-
-    window.location.href = "dashboard.html";
-
-});
+);
 
 
 // =====================================
 // LOGOUT
 // =====================================
 
-logoutButton.addEventListener("click", function() {
+logoutButton.addEventListener(
+    "click",
+    function() {
 
-    localStorage.removeItem(OWNER_TOKEN_KEY);
-    sessionStorage.removeItem(USER_SESSION_KEY);
+        localStorage.removeItem(OWNER_TOKEN_KEY);
 
-    showLogin();
+        sessionStorage.removeItem(USER_SESSION_KEY);
 
-    showMessage(
-        loginMessage,
-        "You have logged out successfully.",
-        "success"
-    );
+        showLogin();
 
-});
+        showMessage(
+            loginMessage,
+            "You have logged out successfully.",
+            "success"
+        );
+
+    }
+);
 
 
 // =====================================
@@ -430,16 +732,19 @@ logoutButton.addEventListener("click", function() {
 
 async function initializeOwnerDashboard() {
 
-    const token = localStorage.getItem(OWNER_TOKEN_KEY);
+    const token =
+        localStorage.getItem(OWNER_TOKEN_KEY);
 
     if (!token) {
+
         showLogin();
+
         return;
     }
 
     showDashboard();
 
-    await loadRequests();
+    await refreshDashboard();
 
 }
 

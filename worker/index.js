@@ -113,10 +113,23 @@ export default {
         result = await ownerLogin(request, env);
       }
 
-      else if (path === "/api/owner/requests" && method === "GET") {
-        await requireOwner(request, env);
-        result = await getPendingRequests(env);
-      }
+     // OWNER - VIEW APPROVED USERS
+else if (
+    path === "/api/owner/users" &&
+    method === "GET"
+) {
+    await requireOwner(request, env);
+    result = await getApprovedUsers(env);
+}
+
+// OWNER - REMOVE APPROVED USER
+else if (
+    path === "/api/owner/users/remove" &&
+    method === "POST"
+) {
+    await requireOwner(request, env);
+    result = await removeApprovedUser(request, env);
+}
 
       else if (
         path === "/api/owner/requests/approve" &&
@@ -757,6 +770,78 @@ async function getPendingRequests(env) {
     success: true,
     requests: rows || []
   };
+}
+// ========================================================
+// OWNER - VIEW ALL APPROVED USERS
+// ========================================================
+
+async function getApprovedUsers(env) {
+
+    const rows = await supabase(
+        "access_requests?status=eq.approved" +
+        "&select=id,full_name,status,requested_at,reviewed_at,expires_at" +
+        "&order=reviewed_at.desc",
+        {
+            method: "GET"
+        },
+        env
+    );
+
+    return {
+        success: true,
+        users: rows || []
+    };
+}
+
+
+// ========================================================
+// OWNER - REMOVE APPROVED USER
+// ========================================================
+
+async function removeApprovedUser(request, env) {
+
+    const body = await readBody(request);
+
+    if (!body.request_id) {
+        throw new HTTPError(
+            "User request ID is required.",
+            400
+        );
+    }
+
+    const rows = await supabase(
+        "access_requests?id=eq." +
+        encodeURIComponent(body.request_id) +
+        "&status=eq.approved" +
+        "&select=id,full_name,status",
+        {
+            method: "PATCH",
+
+            headers: {
+                "Prefer": "return=representation"
+            },
+
+            body: JSON.stringify({
+                status: "revoked",
+                reviewed_at: new Date().toISOString()
+            })
+        },
+        env
+    );
+
+    if (!rows || !rows.length) {
+        throw new HTTPError(
+            "Approved user not found or already removed.",
+            404
+        );
+    }
+
+    return {
+        success: true,
+        message: rows[0].full_name +
+            " has been removed successfully.",
+        user: rows[0]
+    };
 }
 
 // ========================================================
