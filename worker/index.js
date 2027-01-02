@@ -112,6 +112,14 @@ export default {
       else if (path === "/api/owner/login" && method === "POST") {
         result = await ownerLogin(request, env);
       }
+      // OWNER - VIEW PENDING REQUESTS
+else if (
+    path === "/api/owner/requests" &&
+    method === "GET"
+) {
+    await requireOwner(request, env);
+    result = await getPendingRequests(env);
+}
 
      // OWNER - VIEW APPROVED USERS
 else if (
